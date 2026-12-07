@@ -50,9 +50,23 @@ const imgURL = (c, k) => { if (!urlCache.has(k)) urlCache.set(k, c.toDataURL());
 
 // ---------- state ----------
 const fresh = () => ({ map: WD.START.map, x: WD.START.x, y: WD.START.y, dir: WD.START.dir, flags: {}, coins: 0,
-  items: { owl: 0, scroll: 0 }, crowns: 0, wins: 0, losses: 0, entry: { map: WD.START.map, x: WD.START.x, y: WD.START.y, dir: 'up' }, done: 0 });
+  items: { owl: 0, scroll: 0 }, crowns: 0, elo: 400, diff: 'intermediate', wins: 0, losses: 0, entry: { map: WD.START.map, x: WD.START.x, y: WD.START.y, dir: 'up' }, done: 0 });
 let S = fresh();
 const SAVE_KEY = 'cq-save';
+const diffOf = () => WD.DIFFICULTY.find((d) => d.key === S.diff) || WD.DIFFICULTY[1];
+function effElo(base) { // opponent rating at the chosen difficulty
+  if (base == null) return null;
+  const d = diffOf(), [b0, b1] = WD.BASE_ELO;
+  return Math.round((d.low + (base - b0) / (b1 - b0) * (d.high - d.low)) / 10) * 10;
+}
+async function chooseDifficulty(text) {
+  dlg.classList.remove('hide'); dlgName.classList.add('hide'); dlgMore.classList.add('hide');
+  dlgText.textContent = text || 'Choose a difficulty. You can change it any time from the menu.';
+  const cur = WD.DIFFICULTY.findIndex((d) => d.key === S.diff);
+  const r = await menu(WD.DIFFICULTY.map((d, i) => ({ label: d.name + (i === cur ? ' *' : ''), note: d.note })), { top: true, start: cur });
+  dlg.classList.add('hide');
+  return r < 0 ? null : WD.DIFFICULTY[r].key;
+}
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
 function loadSave() { try { const t = localStorage.getItem(SAVE_KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
 
@@ -133,7 +147,7 @@ function typeTick() {
 const menuEl = $('#menu');
 function menu(items, opt = {}) {
   return new Promise((res) => {
-    let sel = items.findIndex((it) => !it.disabled); if (sel < 0) sel = 0;
+    let sel = opt.start >= 0 ? opt.start : items.findIndex((it) => !it.disabled); if (sel < 0) sel = 0;
     menuEl.innerHTML = '';
     const btns = items.map((it, i) => {
       const b = document.createElement('button'); b.className = 'it'; b.textContent = it.label;
@@ -461,11 +475,15 @@ async function challenge(n) {
   if (t.boss) AU.music(t.final ? 'boss' : 'boss');
   await say(t.intro, t.name);
   const res = await battle(t, t.boss ? 'boss' : 'battle');
+  // rating update, like an online chess account (K = 32)
+  const before = S.elo, expect = 1 / (1 + Math.pow(10, (effElo(t.elo) - S.elo) / 400));
+  S.elo = Math.max(100, Math.round(S.elo + 32 * ((res === 'win' ? 1 : res === 'lose' ? 0 : 0.5) - expect)));
+  const dElo = S.elo - before, eloLine = `Kit's rating: ${before} -> ${S.elo} (${dElo >= 0 ? '+' : ''}${dElo}).`;
   if (res === 'win') {
     S.flags['t:' + d.id] = 1; S.wins++;
     await say(t.win, t.name);
     give({ coins: t.reward }); AU.sfx('coin');
-    await say(`Kit won ${t.reward} coins!`);
+    await say([`Kit won ${t.reward} coins!`, eloLine]);
     if (t.boss && !t.final) {
       S.crowns++; updHud(); AU.sfx('item');
       await say(`Kit received a Crown Shard! (${S.crowns} of ${WD.CROWNS_NEEDED})`);
@@ -476,6 +494,7 @@ async function challenge(n) {
   } else if (res === 'lose') {
     S.losses++;
     await say(t.lose, t.name);
+    await say(eloLine);
     const lost = Math.floor(S.coins * 0.1);
     S.coins -= lost; updHud();
     await say(`Kit retreats to regroup${lost ? `, dropping ${lost} coins` : ''}...`);
@@ -484,6 +503,7 @@ async function challenge(n) {
     await fade(false);
   } else {
     await say(['A draw! Neither side gives way.', 'Come back and try again.'], t.name);
+    await say(eloLine);
     n.dir = d.dir;
   }
   AU.music(map.music);
@@ -495,17 +515,19 @@ async function openMenu() {
   AU.sfx('select');
   for (;;) {
     const r = await menu([
-      { label: 'Status', note: `Crowns ${S.crowns}/${WD.CROWNS_NEEDED}. Wins ${S.wins}, losses ${S.losses}.` },
+      { label: 'Status', note: `Rating ${S.elo}. Crowns ${S.crowns}/${WD.CROWNS_NEEDED}. Wins ${S.wins}, losses ${S.losses}.` },
       { label: 'Items', note: `Owl Feather x${S.items.owl}, Undo Scroll x${S.items.scroll}. Coins ${S.coins}.` },
       { label: AU.muted ? 'Sound: off' : 'Sound: on', note: 'Music and sound effects.' },
+      { label: `Difficulty: ${diffOf().name}`, note: diffOf().note },
       { label: 'Save', note: 'Saves in this browser.' },
       { label: 'Close' }
     ], { top: true });
-    if (r === 0) await say([`Kit, hero of Pawnbrook. Crown shards: ${S.crowns} of ${WD.CROWNS_NEEDED}.`, `Battles won: ${S.wins}. Lost: ${S.losses}. Coins: ${S.coins}.`,
+    if (r === 0) await say([`Kit, hero of Pawnbrook. Rating ${S.elo}. Crown shards: ${S.crowns} of ${WD.CROWNS_NEEDED}.`, `Battles won: ${S.wins}. Lost: ${S.losses}. Coins: ${S.coins}.`,
       S.crowns < 1 ? 'Next: Thornwick in Bramblewood, east of the meadows.' : S.crowns < 2 ? 'Next: Captain Brine at Brinehaven, north of the meadows.' : S.crowns < 3 ? 'Next: Glacia atop Frostpeak, west of the meadows.' : 'Next: King Vorlund, in the castle beyond Frostpeak.']);
     else if (r === 1) await say([`Owl Feather x${S.items.owl}: in battle, the owl shows you a strong move.`, `Undo Scroll x${S.items.scroll}: in battle, takes back your last move.`]);
     else if (r === 2) { AU.setMuted(!AU.muted); continue; }
-    else if (r === 3) { S.x = P.x; S.y = P.y; S.dir = P.dir; save(); AU.sfx('save'); await say('Game saved.'); }
+    else if (r === 3) { const k = await chooseDifficulty(); if (k && k !== S.diff) { S.diff = k; save(); await say(`Difficulty set to ${diffOf().name}.`); } }
+    else if (r === 4) { S.x = P.x; S.y = P.y; S.dir = P.dir; save(); AU.sfx('save'); await say('Game saved.'); }
     else break;
   }
   mode = 'walk';
@@ -656,6 +678,9 @@ function drawBoard() {
 }
 function battleAnim() { if (B && (B.anim || B.hint || B.drag)) drawBoard(); }
 
+function materialCp() { // material balance from the player's side, in centipawns
+  let cp = 0; for (const p of B.game.board()) if (p) cp += (p.color === B.pc ? 100 : -100) * VAL[p.type]; return cp;
+}
 function hpFrom(cp) { const s = 1 / (1 + Math.exp(-cp / 380)); return [Math.min(100, 200 * s), Math.min(100, 200 * (1 - s))]; }
 function setHp(me, op) {
   B.hp = [me, op];
@@ -699,7 +724,9 @@ function battle(def, music) {
     AU.sfx('encounter');
     for (let i = 0; i < 3; i++) { await fade(true, true); await fade(false); }
     AU.music(pz ? 'woods' : music);
-    $('#oppName').textContent = def.name; $('#oppTitle').textContent = def.title || '';
+    $('#oppName').textContent = def.name + (def.elo != null ? ` (${effElo(def.elo)})` : '');
+    $('#oppTitle').textContent = def.title || '';
+    $('#meName').textContent = pz ? 'Kit' : `Kit (${S.elo})`;
     $('#meTitle').textContent = pz ? 'Puzzle solver' : `Playing ${pc === 'w' ? 'white' : 'black'}`;
     drawPort($('#oppPort'), def.portrait); drawPort($('#mePort'), 'hero');
     $('#logLines').innerHTML = ''; $('#banner').classList.add('hide'); $('#promo').classList.add('hide');
@@ -807,24 +834,29 @@ async function tryMove(from, to, dropped) {
 async function engineTurn() {
   B.busy = true; updCaps();
   const t = B.def, g = B.game, t0 = performance.now();
-  const think$ = $('#oppTitle'); const keep = t.title; think$.textContent = 'Thinking...';
-  let r = null;
-  try {
-    r = await think(g.fen(), { timeMs: t.time || 500, skill: t.skill == null ? 20 : t.skill, history: g.history().map((m) => m.fenBefore) });
-  } catch (e) { console.error(e); }
+  const think$ = $('#oppTitle'); const keep = think$.textContent; think$.textContent = 'Thinking...';
+  const st = window.eloStrength ? eloStrength(t.elo == null ? 1500 : effElo(t.elo)) : { weak: 0, skill: 20, timeMs: 800 };
+  let r = null, nb = null;
+  if (window.newbieMove && Math.random() < st.weak) nb = newbieMove(g);   // a beginner's move: no calculation
+  else {
+    try {
+      r = await think(g.fen(), { timeMs: t.time || st.timeMs, skill: st.skill, history: g.history().map((m) => m.fenBefore) });
+    } catch (e) { console.error(e); }
+  }
   if (!B || B.over) return;
   const wait = 450 - (performance.now() - t0); if (wait > 0) await new Promise((x) => setTimeout(x, wait));
   if (!B || B.over) return;
   think$.textContent = keep;
   let m = null;
-  if (r && r.best) m = g.move(r.best);
+  if (nb) m = g.move({ from: nb.from, to: nb.to, promotion: nb.promotion });
+  else if (r && r.best) m = g.move(r.best);
   if (!m) { const ms = g.moves(); if (!ms.length) { B.busy = false; checkOver(); return; } m = g.move(ms[Math.random() * ms.length | 0]); }
   B.anim = { from: m.from, to: m.to, piece: m.color + (m.promotion || m.piece), t0: performance.now(), dur: 180 };
   if (r) {
     let cp = r.mate != null ? (r.mate > 0 ? -3000 : 3000) : -r.score;
     // score was from engine's side before its move: positive = good for engine
     setHp(...hpFrom(cp));
-  }
+  } else setHp(...hpFrom(materialCp()));
   afterMoveFx(m, false);
   B.busy = false;
   if (checkOver()) return;
@@ -903,8 +935,8 @@ function drawTitle() {
   tx.drawImage(pieceImg('wn'), 66, 20 - b); tx.drawImage(pieceImg('bq'), 78, 20 + b);
   requestAnimationFrame(drawTitle);
 }
-function startGame(st) {
-  S = Object.assign(fresh(), st || {}); S.items = Object.assign({ owl: 0, scroll: 0 }, S.items); S.flags = S.flags || {};
+function startGame(st, diff) {
+  S = Object.assign(fresh(), st || {}); if (diff) S.diff = diff; S.items = Object.assign({ owl: 0, scroll: 0 }, S.items); S.flags = S.flags || {};
   $('#title').classList.add('hide'); mode = 'walk';
   loadMap(S.map, S.x, S.y, S.dir); render(); screen.focus();
   if (!st) runScript(async () => { await waitF(20); await say(['Kit! Kit, wake up! Come and talk to me.'], 'Mom'); });
@@ -925,8 +957,11 @@ $('#tNew').onclick = async () => {
     const r = await ask('Start over? Your saved journey will be erased.', null, ['Start over', 'Keep it']);
     if (r !== 0) { showTitle(); return; }
   }
+  $('#title').classList.add('hide'); mode = 'script';
+  const k = await chooseDifficulty('Choose a difficulty. Opponents are rated like chess players; you can change this any time from the menu.');
+  if (!k) { showTitle(); return; }
   try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
-  startGame(null);
+  startGame(null, k);
 };
 // title keyboard
 const titleHook = (k) => {

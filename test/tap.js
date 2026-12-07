@@ -11,7 +11,7 @@ const O = '/tmp/claude-0/s/306603855725/scratchpad/';
   p.on('pageerror', (e) => errs.push(e.message));
   await p.route(/fonts\./, (r) => r.abort());
   await p.goto('http://localhost:8768/'); await p.waitForTimeout(400);
-  await p.tap('#tNew'); await p.waitForTimeout(900);
+  await p.tap('#tNew'); await p.waitForTimeout(500); await p.locator('#menu .it', { hasText: 'Beginner' }).tap(); await p.waitForTimeout(900);
   // tile -> screen point helper (uses scale and camera from rendering)
   const tile = async (x, y) => p.evaluate(([x, y]) => { const c = document.querySelector('#scr'), r = c.getBoundingClientRect(); const s = r.width / c.width;
     // camera: map is centered when smaller than view

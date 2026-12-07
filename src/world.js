@@ -24,8 +24,8 @@
   const room = (rows) => rows;
 
   // ----- trainers ------------------------------------------------------
-  // skill: engine strength 0..20, time: ms per move, color: the PLAYER's colour
-  const T = (o) => Object.assign({ sight: 0, color: 'w', time: 500, portrait: 'pawn_grunt' }, o);
+  // elo: playing strength as a chess rating (see eloStrength in newbie.js); time: optional ms per move; color: the PLAYER's colour
+  const T = (o) => Object.assign({ sight: 0, color: 'w', portrait: 'pawn_grunt' }, o);
 
   const MAPS = {
     home: {
@@ -83,7 +83,7 @@
       ],
       npcs: [
         { id: 'elder', sprite: 'elder', x: 12, y: 1, dir: 'down', name: 'Elder Rowan', after: { x: 11, y: 1 },
-          trainer: T({ name: 'Elder Rowan', title: 'Village elder', portrait: 'elder', skill: 0, time: 300, reward: 20,
+          trainer: T({ name: 'Elder Rowan', title: 'Village elder', portrait: 'elder', elo: 250, reward: 20,
             intro: ['Ah, Kit. Before you leave Pawnbrook, show me you know how the pieces move.',
               'Drag a piece, or tap it and then tap where it should go. Owl Feathers show a good move; Undo Scrolls take one back.',
               'Every battle in this land is a game of chess. Your heart bar falls when your position does. Checkmate wins.'],
@@ -91,7 +91,7 @@
             lose: ['Do not fret. Even grandmasters lose. Try again.'] }),
           talk: ['Thornwick lives in Bramblewood to the east. Start there.', 'Riddle stones hold chess puzzles. Solve them for coins.'] },
         { id: 'pip', sprite: 'kid', x: 16, y: 8, dir: 'left', wander: 1, name: 'Pip',
-          trainer: T({ name: 'Pip', title: 'Village kid', portrait: 'pawn_grunt', skill: 1, time: 300, reward: 25, sight: 3,
+          trainer: T({ name: 'Pip', title: 'Village kid', portrait: 'pawn_grunt', elo: 400, reward: 25, sight: 3,
             intro: ['Hey! I just learned chess. Play me!'], win: ['Aww. You are really good.'], lose: ['I won! I WON!'] }),
           talk: ['One day I will beat the Black King myself.'] },
         { id: 'farmwife', sprite: 'villager', x: 7, y: 13, dir: 'down', wander: 1, name: 'Bram',
@@ -178,19 +178,19 @@
           gate: { need: 2, block: ['Frostpeak is deadly cold. I let no one through without two crown shards.'],
             pass: ['Two shards! Wrap up warm. Glacia waits at the summit.'] } },
         { id: 'hal', sprite: 'farmer', x: 11, y: 4, dir: 'right', name: 'Farmer Hal',
-          trainer: T({ name: 'Farmer Hal', title: 'Turnip grower', skill: 2, reward: 40, sight: 4,
+          trainer: T({ name: 'Farmer Hal', title: 'Turnip grower', elo: 550, reward: 40, sight: 4,
             intro: ['Oi! Nobody crosses my field without a game.'], win: ['Well, plough me under.'], lose: ['Back to the furrows with you.'] }),
           talk: ['My pawns march like turnip rows. Straight and slow.'] },
         { id: 'edda', sprite: 'knight', x: 20, y: 13, dir: 'left', name: 'Squire Edda',
-          trainer: T({ name: 'Squire Edda', title: 'Knight in training', portrait: 'knight', skill: 3, reward: 50, sight: 4,
+          trainer: T({ name: 'Squire Edda', title: 'Knight in training', portrait: 'knight', elo: 700, reward: 50, sight: 4,
             intro: ['En garde! I mean... your move.'], win: ['I must train harder.'], lose: ['Ha! A squire bests the hero!'] }),
           talk: ['Forks! A knight can attack two pieces at once.'] },
         { id: 'jory', sprite: 'villager', x: 24, y: 9, dir: 'down', name: 'Wanderer Jory',
-          trainer: T({ name: 'Wanderer Jory', title: 'Travelling player', skill: 4, reward: 60, sight: 3, color: 'b',
+          trainer: T({ name: 'Wanderer Jory', title: 'Travelling player', elo: 850, reward: 60, sight: 3, color: 'b',
             intro: ['I have played in every tavern from here to the sea. I will take white.'], win: ['A fine game. The woods are just east.'], lose: ['Another tavern tale for me.'] }),
           talk: ['Thornwick loves bishops. Watch his long diagonals.'] },
         { id: 'sela', sprite: 'monk', x: 6, y: 17, dir: 'right', name: 'Sister Sela',
-          trainer: T({ name: 'Sister Sela', title: 'Quiet monk', portrait: 'monk', skill: 5, reward: 70,
+          trainer: T({ name: 'Sister Sela', title: 'Quiet monk', portrait: 'monk', elo: 1000, reward: 70,
             intro: ['Would you like a calm game? Talk is not needed.'], win: ['Peace be with your pieces.'], lose: ['Patience, child.'] }),
           talk: ['Before each move, ask: what does my opponent want?'] }
       ]
@@ -223,19 +223,19 @@
       ],
       npcs: [
         { id: 'ivy', sprite: 'ranger', x: 12, y: 11, dir: 'left', name: 'Ranger Ivy', after: { x: 12, y: 10 },
-          trainer: T({ name: 'Ranger Ivy', title: 'Woods ranger', portrait: 'ranger', skill: 5, reward: 70, sight: 5,
+          trainer: T({ name: 'Ranger Ivy', title: 'Woods ranger', portrait: 'ranger', elo: 1100, reward: 70, sight: 5,
             intro: ['Shh. You will scare the owls. Settle it over the board.'], win: ['Quick eyes. Thornwick is further in.'], lose: ['The woods swallow the careless.'] }),
           talk: ['Owls see every square. That is why their feathers help.'] },
         { id: 'moss', sprite: 'ranger', x: 25, y: 8, dir: 'down', name: 'Ranger Moss', after: { x: 24, y: 7 },
-          trainer: T({ name: 'Ranger Moss', title: 'Path warden', portrait: 'ranger', skill: 6, reward: 80, sight: 2, color: 'b',
+          trainer: T({ name: 'Ranger Moss', title: 'Path warden', portrait: 'ranger', elo: 1200, reward: 80, sight: 2, color: 'b',
             intro: ['This path leads to the Bishop. I move first, as the old trees do.'], win: ['Go on, then. Mind his bishops.'], lose: ['Turn back, traveller.'] }),
           talk: ['Two bishops together slice the board like shears.'] },
         { id: 'nettle', sprite: 'witch', x: 16, y: 7, dir: 'right', name: 'Witch Nettle',
-          trainer: T({ name: 'Witch Nettle', title: 'Herb witch', portrait: 'witch', skill: 7, reward: 90, sight: 6,
+          trainer: T({ name: 'Witch Nettle', title: 'Herb witch', portrait: 'witch', elo: 1300, reward: 90, sight: 6,
             intro: ['Ooh, a visitor! Let us see if your pieces are as fresh as my herbs.'], win: ['Bah! My potion was off.'], lose: ['Into the cauldron with your king!'] }),
           talk: ['A pinned piece cannot truly move. Remember that.'] },
         { id: 'thornwick', sprite: 'boss_woods', x: 24, y: 2, dir: 'down', name: 'Thornwick', after: { x: 22, y: 2 },
-          trainer: T({ name: 'Thornwick', title: 'The Bramble Bishop', portrait: 'boss_woods', skill: 9, time: 1200, reward: 200, boss: 1,
+          trainer: T({ name: 'Thornwick', title: 'The Bramble Bishop', portrait: 'boss_woods', elo: 1450, reward: 200, boss: 1,
             intro: ['Who tramples my brambles?', 'Vorlund gave me a shard of the crown, and roots never let go.', 'Let my bishops tangle you!'],
             win: ['My roots... they loosen.', 'Take the shard. The harbor guard will let you pass now.'],
             lose: ['Grow wiser, sapling, and return.'],
@@ -277,19 +277,19 @@
       ],
       npcs: [
         { id: 'finn', sprite: 'sailor', x: 12, y: 4, dir: 'down', name: 'Sailor Finn', after: { x: 13, y: 4 },
-          trainer: T({ name: 'Sailor Finn', title: 'Deckhand', portrait: 'sailor', skill: 8, reward: 100, sight: 2,
+          trainer: T({ name: 'Sailor Finn', title: 'Deckhand', portrait: 'sailor', elo: 1500, reward: 100, sight: 2,
             intro: ['The Captain is busy. You will have to get past me first!'], win: ['Blow me down! Go on, then.'], lose: ['Overboard with ye!'] }),
           talk: ['Captain Brine loves his rooks. Open files are his ocean.'] },
         { id: 'gull', sprite: 'sailor', x: 23, y: 3, dir: 'down', name: 'Sailor Gull',
-          trainer: T({ name: 'Sailor Gull', title: 'Lookout', portrait: 'sailor', skill: 9, reward: 110, sight: 2, color: 'b',
+          trainer: T({ name: 'Sailor Gull', title: 'Lookout', portrait: 'sailor', elo: 1600, reward: 110, sight: 2, color: 'b',
             intro: ['Land ho! And a challenger! I will take white.'], win: ['Ye sail a fine game.'], lose: ['Spotted yer blunder from the crow\'s nest!'] }),
           talk: ['From up here I can see Frostpeak to the west.'] },
         { id: 'mara', sprite: 'witch', x: 6, y: 13, dir: 'right', name: 'Sea-witch Mara',
-          trainer: T({ name: 'Sea-witch Mara', title: 'Tide reader', portrait: 'witch', skill: 10, reward: 120, sight: 8,
+          trainer: T({ name: 'Sea-witch Mara', title: 'Tide reader', portrait: 'witch', elo: 1700, reward: 120, sight: 8,
             intro: ['The tides told me you would come. They did not say you would win.'], win: ['The tide turns...'], lose: ['As the sea foretold.'] }),
           talk: ['Rooks belong on open files and on the seventh rank.'] },
         { id: 'brine', sprite: 'boss_harbor', x: 12, y: 2, dir: 'down', name: 'Captain Brine', after: { x: 14, y: 2 },
-          trainer: T({ name: 'Captain Brine', title: 'The Rook of the Reef', portrait: 'boss_harbor', skill: 12, time: 1500, reward: 300, boss: 1,
+          trainer: T({ name: 'Captain Brine', title: 'The Rook of the Reef', portrait: 'boss_harbor', elo: 1800, reward: 300, boss: 1,
             intro: ['Har! A landlubber on MY pier?', 'This crown shard be my anchor, and my rooks be my cannons.', 'Prepare to be boarded!'],
             win: ['Sunk... by a lubber.', 'Take the shard. Frostpeak is west of the meadows. Bring a coat.'],
             lose: ['Walk the plank, and come back when ye can swim!'],
@@ -365,20 +365,20 @@
       ],
       npcs: [
         { id: 'ysolde', sprite: 'frost', x: 9, y: 12, dir: 'right', name: 'Ysolde', after: { x: 9, y: 11 },
-          trainer: T({ name: 'Ysolde', title: 'Frost mage', portrait: 'frost', skill: 12, time: 800, reward: 140, sight: 6,
+          trainer: T({ name: 'Ysolde', title: 'Frost mage', portrait: 'frost', elo: 1850, reward: 140, sight: 6,
             intro: ['Your fingers must be numb. Good. Numb fingers blunder.'], win: ['Melted...'], lose: ['Frozen solid.'] }),
           talk: ['Glacia has not lost a game in a hundred winters.'] },
         { id: 'kael', sprite: 'frost', x: 21, y: 6, dir: 'down', name: 'Kael', after: { x: 22, y: 6 },
-          trainer: T({ name: 'Kael', title: 'Ice sentinel', portrait: 'frost', skill: 13, time: 900, reward: 150, sight: 1, color: 'b',
+          trainer: T({ name: 'Kael', title: 'Ice sentinel', portrait: 'frost', elo: 1950, reward: 150, sight: 1, color: 'b',
             intro: ['None pass the sentinel. I open with white, as ice opens the year.'], win: ['The ice cracks.'], lose: ['Shatter.'] }),
           talk: ['There is another path around, if you are clever.'] },
         { id: 'bertram', sprite: 'knight', x: 12, y: 4, dir: 'down', name: 'Sir Bertram', after: { x: 12, y: 5 },
-          trainer: T({ name: 'Sir Bertram', title: 'Fallen knight', portrait: 'knight', skill: 14, time: 1000, reward: 170, color: 'b',
+          trainer: T({ name: 'Sir Bertram', title: 'Fallen knight', portrait: 'knight', elo: 2050, reward: 170, color: 'b',
             intro: ['I once marched against Vorlund. I lost, and now I guard his ice queen.', 'Show me you can do what I could not.'],
             win: ['Perhaps... you are the one. Go.'], lose: ['Not yet, young one.'] }),
           talk: ['Free us all, hero.'] },
         { id: 'glacia', sprite: 'boss_peak', x: 12, y: 1, dir: 'down', name: 'Glacia', after: { x: 10, y: 1 },
-          trainer: T({ name: 'Glacia', title: 'The Frozen Queen', portrait: 'boss_peak', skill: 15, time: 2000, reward: 400, boss: 1,
+          trainer: T({ name: 'Glacia', title: 'The Frozen Queen', portrait: 'boss_peak', elo: 2150, reward: 400, boss: 1,
             intro: ['How tiresome. Another warm-blooded climber.', 'My queen strikes from any distance, as the cold does.', 'Kneel, or freeze.'],
             win: ['Impossible... I feel... warm.', 'The last shard is yours. The castle lies beyond the summit, north.'],
             lose: ['Another statue for my garden.'],
@@ -413,19 +413,19 @@
       ],
       npcs: [
         { id: 'holt', sprite: 'guard', x: 10, y: 12, dir: 'down', name: 'Guard Holt',
-          trainer: T({ name: 'Guard Holt', title: 'Castle guard', portrait: 'knight', skill: 15, time: 1000, reward: 180, sight: 1,
+          trainer: T({ name: 'Guard Holt', title: 'Castle guard', portrait: 'knight', elo: 2200, reward: 180, sight: 1,
             intro: ['Intruder! To the board!'], win: ['Alarm... alarm...'], lose: ['Out you go!'] }),
           talk: ['The King is not to be disturbed.'] },
         { id: 'vane', sprite: 'guard', x: 10, y: 8, dir: 'down', name: 'Guard Vane', after: { x: 9, y: 9 },
-          trainer: T({ name: 'Guard Vane', title: 'Gatekeeper', portrait: 'knight', skill: 16, time: 1200, reward: 200, sight: 4, color: 'b',
+          trainer: T({ name: 'Guard Vane', title: 'Gatekeeper', portrait: 'knight', elo: 2300, reward: 200, sight: 4, color: 'b',
             intro: ['You beat Holt? He is a pawn. I am the gate.'], win: ['The gate... is open.'], lose: ['Shut.'] }),
           talk: ['...'] },
         { id: 'morwen', sprite: 'witch', x: 6, y: 3, dir: 'right', name: 'Morwen',
-          trainer: T({ name: 'Morwen', title: 'Court sorceress', portrait: 'witch', skill: 17, time: 1500, reward: 250, sight: 3,
+          trainer: T({ name: 'Morwen', title: 'Court sorceress', portrait: 'witch', elo: 2400, reward: 250, sight: 3,
             intro: ['The King foresaw you. I am his last warning.'], win: ['Then go, and see what he becomes.'], lose: ['As foreseen.'] }),
           talk: ['His Majesty never resigns.'] },
         { id: 'vorlund', sprite: 'boss_final', x: 10, y: 2, dir: 'down', name: 'King Vorlund',
-          trainer: T({ name: 'King Vorlund', title: 'The Black King', portrait: 'boss_final', skill: 20, time: 2500, reward: 1000, boss: 1, final: 1,
+          trainer: T({ name: 'King Vorlund', title: 'The Black King', portrait: 'boss_final', elo: 2600, reward: 1000, boss: 1, final: 1,
             intro: ['So. The pawn has crossed the board.', 'I stopped the clocks so that no one could ever run out of time to lose to me.',
               'Three shards, three fools. Now face the whole crown.'],
             win: ['No... the clocks... they are ticking again...'],
@@ -441,9 +441,18 @@
     { key: 'scroll', name: 'Undo Scroll', price: 40, desc: 'Takes back your last move.' }
   ];
 
+  // Difficulty scales every opponent's rating from the designed range (250..2600) into [low, high].
+  const DIFFICULTY = [
+    { key: 'beginner', name: 'Beginner', low: 150, high: 900, note: 'New to chess. Opponents rated about 150 to 900.' },
+    { key: 'intermediate', name: 'Intermediate', low: 250, high: 1400, note: 'You know the basics. Opponents about 250 to 1400.' },
+    { key: 'advanced', name: 'Advanced', low: 300, high: 1900, note: 'Club player. Opponents about 300 to 1900.' },
+    { key: 'expert', name: 'Expert', low: 350, high: 2400, note: 'Strong player. Opponents about 350 to 2400.' },
+    { key: 'grandmaster', name: 'Grandmaster', low: 500, high: 2900, note: 'Full engine strength. Opponents about 500 to 2900.' }
+  ];
+  const BASE_ELO = [250, 2600];
   const START = { map: 'home', x: 4, y: 4, dir: 'up' };
   const CROWNS_NEEDED = 3;
 
-  globalThis.WORLD = { LEGEND, THEMES, MAPS, SHOP, START, CROWNS_NEEDED };
+  globalThis.WORLD = { LEGEND, THEMES, MAPS, SHOP, START, CROWNS_NEEDED, DIFFICULTY, BASE_ELO };
   if (typeof module !== 'undefined') module.exports = globalThis.WORLD;
 })();

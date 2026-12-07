@@ -1,9 +1,9 @@
 // Checkmate Quest service worker: works offline after the first visit.
 // Bump VERSION whenever you deploy changed files so players get the update.
-const VERSION = 'cq-v1';
+const VERSION = 'cq-v2';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
-  'src/sprites.js', 'src/audio.js', 'src/core.js', 'src/puzzles.js', 'src/world.js', 'src/game.js',
+  'src/sprites.js', 'src/audio.js', 'src/core.js', 'src/puzzles.js', 'src/newbie.js', 'src/world.js', 'src/game.js',
   'fonts/press-start-2p.woff2',
   'icons/icon-32.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'
 ];

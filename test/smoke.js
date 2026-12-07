@@ -13,7 +13,9 @@ const srv = http.createServer((q, r) => { let f = path.join(root, decodeURICompo
   await p.goto('http://localhost:8765/');
   await p.waitForTimeout(600); const out = process.argv[3] || '/tmp/claude-0/s/306603855725/scratchpad';
   await p.screenshot({ path: out + '/s1-title.png' });
-  await p.click('#tNew'); await p.waitForTimeout(800);
+  await p.click('#tNew'); await p.waitForTimeout(500);
+  await p.screenshot({ path: out + '/s1b-difficulty.png' });
+  await p.keyboard.press('ArrowUp'); await p.waitForTimeout(100); await p.keyboard.press('KeyZ'); await p.waitForTimeout(800); // Beginner
   const key = async (k, n = 1, d = 120) => { for (let i = 0; i < n; i++) { await p.keyboard.down(k); await p.waitForTimeout(d); await p.keyboard.up(k); await p.waitForTimeout(40); } };
   // mom's wake-up line
   for (let i = 0; i < 6; i++) await key('KeyZ', 1, 60);
@@ -42,6 +44,7 @@ const srv = http.createServer((q, r) => { let f = path.join(root, decodeURICompo
   for (const t of ['g1f3','b1c3','d2d4','c1g5','e1g1']) { if (await p.locator('#banner').isVisible()) break; await mv(t.slice(0,2), t.slice(2)); }
   await p.waitForTimeout(500);
   await p.screenshot({ path: out + '/s7-battle-end.png' });
+  console.log('opponent:', await p.locator('#oppName').textContent(), '| me:', await p.locator('#meName').textContent());
   console.log('moves:', await p.locator('#moves').textContent(), '| banner:', await p.locator('#banner').isVisible() && await p.locator('#banner').textContent());
   console.log(errs.length ? errs.join('\n') : 'no errors');
   await b.close(); srv.close();

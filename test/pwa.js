@@ -11,7 +11,7 @@ const srv = http.createServer((q, r) => { let u = decodeURIComponent(q.url.split
   await p.goto('http://localhost:8770/');
   await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForTimeout(800);
   const info = await p.evaluate(async () => ({ sw: !!navigator.serviceWorker.controller || (await navigator.serviceWorker.getRegistration()) != null,
-    font: document.fonts.check("12px 'Press Start 2P'"), cached: (await (await caches.open('cq-v1')).keys()).length,
+    font: document.fonts.check("12px 'Press Start 2P'"), cached: (await (await caches.open('cq-v2')).keys()).length,
     manifest: await (await fetch('manifest.webmanifest')).json().then((m) => m.name) }));
   console.log('online:', JSON.stringify(info));
   await ctx.setOffline(true); await p.reload(); await p.waitForTimeout(800);
