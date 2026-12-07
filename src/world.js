@@ -41,10 +41,12 @@
       ]),
       warps: [{ x: 4, y: 6, to: 'village', tx: 4, ty: 5, dir: 'down' }],
       npcs: [
-        { id: 'mom', sprite: 'mom', x: 6, y: 2, dir: 'down', name: 'Mom', gift: { owl: 2, scroll: 2, coins: 50 },
+        { id: 'mom', sprite: 'mom', x: 6, y: 2, dir: 'down', name: 'Mom', gift: { owl: 2, scroll: 2, coins: 50, fish: 1, yarn: 1, life: 1 },
           giftText: ['Kit! You are up at last.', 'The Black King Vorlund has stolen the crown of Rankfall and frozen every clock in the land.',
             'Folk say only a true checkmate can break his spell. Three shard-keepers guard the way to his castle.',
             'Take these: two Owl Feathers to show you a good move, two Undo Scrolls to take one back, and 50 coins.',
+            'And take Joey with you. That big fluffy furball would follow you anyway.',
+            'He brought his own tricks: a Fish Treat, a Yarn Ball and a Ninth Life. Tap the Joey button in a battle to use them.',
             'Elder Rowan waits by the north road. Play him first, he will teach you.'],
           talk: ['Rest at the inn whenever you need. Your progress is kept there.', 'Be brave, but think before every move!'] }
       ]
@@ -218,7 +220,7 @@
       warps: [{ x: 0, y: 10, to: 'field', tx: 30, ty: 12, dir: 'left' }],
       objs: [
         { type: 'sign', x: 2, y: 9, text: ['Bramblewood. Beware the Bramble Bishop.'] },
-        { type: 'chest', x: 5, y: 5, id: 'c2', give: { scroll: 1, coins: 50 } },
+        { type: 'chest', x: 5, y: 5, id: 'c2', give: { scroll: 1, coins: 50, fish: 1 } },
         { type: 'riddle', x: 27, y: 13, id: 'r3', puzzle: 4, reward: 80 }
       ],
       npcs: [
@@ -272,7 +274,7 @@
       ],
       objs: [
         { type: 'sign', x: 16, y: 13, text: ['Brinehaven. Inn and shop to the west.'] },
-        { type: 'chest', x: 25, y: 13, id: 'c3', give: { coins: 120 } },
+        { type: 'chest', x: 25, y: 13, id: 'c3', give: { coins: 120, yarn: 1 } },
         { type: 'riddle', x: 3, y: 15, id: 'r4', puzzle: 7, reward: 110 }
       ],
       npcs: [
@@ -360,7 +362,7 @@
         { x: 12, y: 0, to: 'castle', tx: 10, ty: 13, dir: 'up' }
       ],
       objs: [
-        { type: 'chest', x: 16, y: 10, id: 'c4', give: { scroll: 2 } },
+        { type: 'chest', x: 16, y: 10, id: 'c4', give: { scroll: 2, life: 1 } },
         { type: 'riddle', x: 22, y: 12, id: 'r5', puzzle: 10, reward: 150 }
       ],
       npcs: [
@@ -408,7 +410,7 @@
       ],
       warps: [{ x: 10, y: 14, to: 'frost', tx: 12, ty: 1, dir: 'down' }],
       objs: [
-        { type: 'chest', x: 2, y: 9, id: 'c5', give: { owl: 3 } },
+        { type: 'chest', x: 2, y: 9, id: 'c5', give: { owl: 3, fish: 1, life: 1 } },
         { type: 'riddle', x: 18, y: 9, id: 'r6', puzzle: 13, reward: 250 }
       ],
       npcs: [
@@ -438,7 +440,10 @@
 
   const SHOP = [
     { key: 'owl', name: 'Owl Feather', price: 30, desc: 'Shows a strong move in battle.' },
-    { key: 'scroll', name: 'Undo Scroll', price: 40, desc: 'Takes back your last move.' }
+    { key: 'scroll', name: 'Undo Scroll', price: 40, desc: 'Takes back your last move.' },
+    { key: 'fish', name: 'Fish Treat', price: 60, desc: 'Joey pounces: remove an enemy pawn, knight, bishop or rook. Free action.' },
+    { key: 'yarn', name: 'Yarn Ball', price: 50, desc: 'Cat leap: one of your pieces jumps like a knight.' },
+    { key: 'life', name: 'Ninth Life', price: 90, desc: 'Bring one of your captured pieces back to the board.' }
   ];
 
   // Difficulty scales every opponent's rating from the designed range (250..2600) into [low, high].

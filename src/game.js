@@ -50,7 +50,7 @@ const imgURL = (c, k) => { if (!urlCache.has(k)) urlCache.set(k, c.toDataURL());
 
 // ---------- state ----------
 const fresh = () => ({ map: WD.START.map, x: WD.START.x, y: WD.START.y, dir: WD.START.dir, flags: {}, coins: 0,
-  items: { owl: 0, scroll: 0 }, crowns: 0, elo: 400, diff: 'intermediate', wins: 0, losses: 0, entry: { map: WD.START.map, x: WD.START.x, y: WD.START.y, dir: 'up' }, done: 0 });
+  items: { owl: 0, scroll: 0, fish: 0, yarn: 0, life: 0 }, crowns: 0, elo: 400, diff: 'intermediate', wins: 0, losses: 0, entry: { map: WD.START.map, x: WD.START.x, y: WD.START.y, dir: 'up' }, done: 0 });
 let S = fresh();
 const SAVE_KEY = 'cq-save';
 const diffOf = () => WD.DIFFICULTY.find((d) => d.key === S.diff) || WD.DIFFICULTY[1];
@@ -71,7 +71,7 @@ function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } cat
 function loadSave() { try { const t = localStorage.getItem(SAVE_KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
 
 let mode = 'title';   // title | walk | script | battle
-let map = null, npcs = [], P = null, frame = 0;
+let map = null, npcs = [], P = null, J = null, frame = 0;
 
 // ---------- canvas / scaling ----------
 const screen = $('#screen'), cv = $('#scr'), cx = cv.getContext('2d');
@@ -202,6 +202,7 @@ const moved = (d) => (d.trainer && beaten(d)) || (d.gate && S.flags['g:' + d.id]
 function loadMap(id, x, y, dir) {
   map = WD.MAPS[id]; S.map = id;
   P = { x, y, px: x * TS, py: y * TS, dir: dir || 'down', moving: false, f: 0, sprite: 'hero' };
+  J = S.joey ? { x, y, px: x * TS, py: y * TS, dir: dir || 'down', moving: false, f: 0, sprite: 'joey', joey: 1 } : null;
   npcs = (map.npcs || []).map((d) => {
     const pos = d.after && moved(d) ? d.after : d;
     return { d, x: pos.x, y: pos.y, hx: pos.x, hy: pos.y, px: pos.x * TS, py: pos.y * TS, dir: moved(d) ? 'down' : d.dir, moving: false, f: 0, sprite: d.sprite,
@@ -228,7 +229,11 @@ function startStep(e, dir) {
   e.dir = dir; const [dx, dy] = DIRS[dir];
   const nx = e.x + dx, ny = e.y + dy;
   if (!free(nx, ny, e)) return false;
-  e.moving = true; e.tx = nx; e.ty = ny; e.f ^= 1; return true;
+  e.moving = true; e.tx = nx; e.ty = ny; e.f ^= 1;
+  if (e === P && J && !J.moving && (J.x !== e.x || J.y !== e.y || true)) { // Joey trots to where Kit just was
+    if (J.x !== e.x || J.y !== e.y) { J.dir = e.x > J.x ? 'right' : e.x < J.x ? 'left' : e.y > J.y ? 'down' : 'up'; J.tx = e.x; J.ty = e.y; J.moving = true; }
+  }
+  return true;
 }
 function stepUpdate(e) {
   if (!e.moving) return false;
@@ -306,6 +311,7 @@ function tapAt(clientX, clientY) {
   const wx = (clientX - r.left) / scale + lastCam[0], wy = (clientY - r.top) / scale + lastCam[1];
   const tx = Math.floor(wx / TS), ty = Math.floor(wy / TS);
   if (tx === P.x && ty === P.y) { P.path = null; return; }
+  if (J && tx === J.x && ty === J.y && !J.moving && Math.abs(J.x - P.x) + Math.abs(J.y - P.y) <= 1) { faceTo([J.x, J.y]); runScript(joeyChat); return; }
   const n = npcAt(tx, ty) || npcAt(tx, Math.floor((wy + 4) / TS)); // tall sprites: allow tapping their head
   const o = (map.objs || []).find((q) => q.x === tx && q.y === ty);
   const target = n ? [n.x, n.y] : o ? [o.x, o.y] : null;
@@ -354,8 +360,14 @@ $('#menuBtn').addEventListener('click', () => { if (mode === 'walk') { P.path = 
 
 // ---------- interaction ----------
 function facing() { const [dx, dy] = DIRS[P.dir]; return [P.x + dx, P.y + dy]; }
+const JOEY_LINES = ['Joey purrs like a tiny engine.', 'Joey headbutts your leg. Mrrp!', 'Joey stares at the chessboard in your bag. He has opinions.',
+  'Joey rolls over to show his fluffy belly. It is a trap. Do not touch the belly.', 'Joey yawns. Even his yawn is fluffy.', 'Joey sniffs the air. Fish? Somewhere? Maybe?',
+  'Joey sits on your foot so you cannot leave without him.', 'Joey slow-blinks at you. In cat, that means "I love you".'];
+let joeyI = Math.random() * JOEY_LINES.length | 0;
+async function joeyChat() { joeyHeart = frame + 60; AU.sfx('blip'); await say(JOEY_LINES[joeyI++ % JOEY_LINES.length], 'Joey'); }
 async function interact() {
   const [fx, fy] = facing();
+  if (J && J.x === fx && J.y === fy && !npcAt(fx, fy)) { await runScript(joeyChat); return; }
   const n = npcAt(fx, fy);
   if (n && !n.moving) { await runScript(() => talk(n)); return; }
   const o = (map.objs || []).find((q) => q.x === fx && q.y === fy);
@@ -368,14 +380,14 @@ async function runScript(fn) {
   pressed.clear();
 }
 const opp = { up: 'down', down: 'up', left: 'right', right: 'left' };
+const ITEM_NAMES = { owl: ['Owl Feather', 'Owl Feathers'], scroll: ['Undo Scroll', 'Undo Scrolls'], fish: ['Fish Treat', 'Fish Treats'], yarn: ['Yarn Ball', 'Yarn Balls'], life: ['Ninth Life', 'Ninth Lives'] };
 function itemText(g) {
   const p = [];
-  if (g.owl) p.push(`${g.owl} Owl Feather${g.owl > 1 ? 's' : ''}`);
-  if (g.scroll) p.push(`${g.scroll} Undo Scroll${g.scroll > 1 ? 's' : ''}`);
+  for (const k of Object.keys(ITEM_NAMES)) if (g[k]) p.push(`${g[k]} ${ITEM_NAMES[k][g[k] > 1 ? 1 : 0]}`);
   if (g.coins) p.push(`${g.coins} coins`);
-  return p.join(', ');
+  return p.length > 1 ? p.slice(0, -1).join(', ') + ' and ' + p[p.length - 1] : p.join('');
 }
-function give(g) { S.items.owl += g.owl || 0; S.items.scroll += g.scroll || 0; S.coins += g.coins || 0; updHud(); }
+function give(g) { for (const k of Object.keys(ITEM_NAMES)) S.items[k] = (S.items[k] || 0) + (g[k] || 0); S.coins += g.coins || 0; updHud(); }
 async function talk(n) {
   const d = n.d; n.dir = opp[P.dir];
   if (d.trainer && !beaten(d)) { await challenge(n); return; }
@@ -516,7 +528,7 @@ async function openMenu() {
   for (;;) {
     const r = await menu([
       { label: 'Status', note: `Rating ${S.elo}. Crowns ${S.crowns}/${WD.CROWNS_NEEDED}. Wins ${S.wins}, losses ${S.losses}.` },
-      { label: 'Items', note: `Owl Feather x${S.items.owl}, Undo Scroll x${S.items.scroll}. Coins ${S.coins}.` },
+      { label: 'Items', note: `Owl x${S.items.owl}, Undo x${S.items.scroll}, Fish x${S.items.fish}, Yarn x${S.items.yarn}, Ninth Life x${S.items.life}. Coins ${S.coins}.` },
       { label: AU.muted ? 'Sound: off' : 'Sound: on', note: 'All music and sound effects.' },
       { label: AU.musicMuted ? 'Music: off' : 'Music: on', note: 'Music only. Sound effects stay on.', disabled: !AU.setMusicMuted },
       { label: `Difficulty: ${diffOf().name}`, note: diffOf().note },
@@ -525,7 +537,10 @@ async function openMenu() {
     ], { top: true });
     if (r === 0) await say([`Kit, hero of Pawnbrook. Rating ${S.elo}. Crown shards: ${S.crowns} of ${WD.CROWNS_NEEDED}.`, `Battles won: ${S.wins}. Lost: ${S.losses}. Coins: ${S.coins}.`,
       S.crowns < 1 ? 'Next: Thornwick in Bramblewood, east of the meadows.' : S.crowns < 2 ? 'Next: Captain Brine at Brinehaven, north of the meadows.' : S.crowns < 3 ? 'Next: Glacia atop Frostpeak, west of the meadows.' : 'Next: King Vorlund, in the castle beyond Frostpeak.']);
-    else if (r === 1) await say([`Owl Feather x${S.items.owl}: in battle, the owl shows you a strong move.`, `Undo Scroll x${S.items.scroll}: in battle, takes back your last move.`]);
+    else if (r === 1) await say([`Owl Feather x${S.items.owl}: in battle, the owl shows you a strong move.`, `Undo Scroll x${S.items.scroll}: in battle, takes back your last move.`,
+      `Joey's tricks (tap the Joey button in battle). Joey's stare: free once per battle, he stares at the best move.`,
+      `Fish Treat x${S.items.fish}: Joey pounces and removes an enemy pawn, knight, bishop or rook. It does not use your turn.`,
+      `Yarn Ball x${S.items.yarn}: one of your pieces leaps like a knight. Ninth Life x${S.items.life}: bring a captured piece back to your side of the board.`]);
     else if (r === 2) { AU.setMuted(!AU.muted); continue; }
     else if (r === 3) { AU.setMusicMuted && AU.setMusicMuted(!AU.musicMuted); continue; }
     else if (r === 4) { const k = await chooseDifficulty(); if (k && k !== S.diff) { S.diff = k; save(); await say(`Difficulty set to ${diffOf().name}.`); } }
@@ -536,7 +551,7 @@ async function openMenu() {
 }
 
 // ---------- rendering ----------
-let lastCam = [0, 0];
+let lastCam = [0, 0], joeyHeart = 0;
 function render() {
   if (!map) return;
   const mw = map.rows[0].length * TS, mh = map.rows.length * TS;
@@ -560,10 +575,16 @@ function render() {
   }
   if (P.path && P.dest && (frame >> 3) & 1) { const [dx, dy] = P.dest; cx.strokeStyle = '#fff'; cx.lineWidth = 1; cx.strokeRect(dx * TS - camX + 2.5, dy * TS - camY + 2.5, 11, 11); }
   lastCam = [camX, camY];
-  const ents = npcs.filter((n) => !n.hidden).concat([P]).sort((a, b) => a.py - b.py);
+  const ents = npcs.filter((n) => !n.hidden).concat(J && (J.x !== P.x || J.y !== P.y || J.moving) ? [J] : [], [P]).sort((a, b) => a.py - b.py || (a.joey ? -1 : 1));
   for (const e of ents) {
     const walkF = e.moving ? ((e.px + e.py) >> 3) & 1 : 0;
     cx.fillStyle = 'rgba(0,0,0,.25)'; cx.fillRect(e.px - camX + 3, e.py - camY + 14, 10, 2);
+    if (e.joey) {
+      const idle = !e.moving && SP.chars.joey_sit, f = e.moving ? walkF : ((frame >> 6) % 5 === 0 ? 1 : 0);
+      cx.drawImage(charImg(idle ? 'joey_sit' : 'joey', e.dir, f), Math.round(e.px - camX), Math.round(e.py - camY) - 1);
+      if (joeyHeart && frame < joeyHeart) { const hy = e.py - camY - 8 - ((joeyHeart - frame) >> 4); cx.drawImage(uiImg('heart'), Math.round(e.px - camX + 4), Math.round(hy)); }
+      continue;
+    }
     cx.drawImage(charImg(e.sprite, e.dir, walkF ? 1 : 0), Math.round(e.px - camX), Math.round(e.py - camY) - 2);
   }
   if (bubble) {
@@ -579,7 +600,7 @@ function loop() {
   if (bumpCd > 0) bumpCd--;
   const due = waiters.filter((w) => frame >= w.end); waiters = waiters.filter((w) => frame < w.end); due.forEach((w) => w.r());
   if (mode === 'walk') walkUpdate();
-  if (mode === 'walk' || mode === 'script') { npcUpdate(); render(); }
+  if (mode === 'walk' || mode === 'script') { npcUpdate(); if (J && J.moving) stepUpdate(J); render(); }
   if (mode === 'battle') battleAnim();
   typeTick();
   pressed.clear();
@@ -670,6 +691,13 @@ function drawBoard() {
     if (m.flags.capture) { bx.fillRect(x, y, 4, 2); bx.fillRect(x, y, 2, 4); bx.fillRect(x + 12, y, 4, 2); bx.fillRect(x + 14, y, 2, 4); bx.fillRect(x, y + 14, 4, 2); bx.fillRect(x, y + 12, 2, 4); bx.fillRect(x + 12, y + 14, 4, 2); bx.fillRect(x + 14, y + 12, 2, 4); }
     else bx.fillRect(x + 6, y + 6, 4, 4);
   }
+  if (B.trick) {
+    const pulse = (frame >> 3) & 1 ? '#ff5fd2' : '#ffd1f4';
+    const sqs = B.trick.stage === 'pick' ? [...new Set(B.trick.cands.map((c) => c.from))] : B.trick.cands.map((c) => c.sq);
+    for (const q of sqs) { const [x, y] = sqXY(q); bx.strokeStyle = pulse; bx.lineWidth = 2; bx.strokeRect(x + 1, y + 1, SQ - 2, SQ - 2); }
+    if (B.trick.from) { const [x, y] = sqXY(B.trick.from); bx.fillStyle = 'rgba(255,95,210,.35)'; bx.fillRect(x, y, SQ, SQ); }
+    if (B.trick.ghost) for (const c of B.trick.cands) { const [x, y] = sqXY(c.sq); bx.globalAlpha = .45; bx.drawImage(pieceImg(B.trick.ghost), x, y); bx.globalAlpha = 1; }
+  }
   if (B.anim) {
     const a = B.anim, t = Math.min(1, (performance.now() - a.t0) / a.dur), e = t * (2 - t);
     const [x0, y0] = sqXY(a.from), [x1, y1] = sqXY(a.to);
@@ -678,7 +706,7 @@ function drawBoard() {
   }
   if (B.drag && B.drag.moved) bx.drawImage(pieceImg(B.drag.piece), Math.round(B.drag.x - 8), Math.round(B.drag.y - 10));
 }
-function battleAnim() { if (B && (B.anim || B.hint || B.drag)) drawBoard(); }
+function battleAnim() { if (B && (B.anim || B.hint || B.drag || B.trick)) drawBoard(); }
 
 function materialCp() { // material balance from the player's side, in centipawns
   let cp = 0; for (const p of B.game.board()) if (p) cp += (p.color === B.pc ? 100 : -100) * VAL[p.type]; return cp;
@@ -702,10 +730,10 @@ function updCaps() {
   const [hm, mm] = capsHTML(op), [ho, mo] = capsHTML(me);
   $('#meCaps').innerHTML = hm + (mm > mo ? `<span>+${mm - mo}</span>` : '');
   $('#oppCaps').innerHTML = ho + (mo > mm ? `<span>+${mo - mm}</span>` : '');
-  const h = B.game.history(); let s = '';
-  h.forEach((m, i) => { const ply = B.startPly + i; if (ply % 2 === 0) s += `${(ply >> 1) + 1}. `; else if (i === 0) s += `${(ply >> 1) + 1}... `; s += m.san + ' '; });
-  const mv = $('#moves'); mv.textContent = s.trim(); mv.scrollLeft = mv.scrollWidth;
-  $('#cHint').textContent = `Owl x${S.items.owl}`; $('#cUndo').textContent = `Undo x${S.items.scroll}`;
+  const mv = $('#moves'); mv.textContent = moveText(); mv.scrollLeft = mv.scrollWidth;
+  $('#cHint').textContent = `Owl ${S.items.owl}`; $('#cUndo').textContent = `Undo ${S.items.scroll}`;
+  $('#cJoey').disabled = !!B.puzzle || B.over || (!B.trick && !(B.game.turn() === B.pc && !B.busy));
+  $('#cJoey').classList.toggle('on', !!B.trick);
   $('#cRes').textContent = B.puzzle ? 'Leave' : 'Resign';
   const myTurn = B.game.turn() === B.pc && !B.busy && !B.over;
   $('#cHint').disabled = !myTurn || S.items.owl < 1;
@@ -713,6 +741,12 @@ function updCaps() {
   $('#cRes').disabled = B.over;
 }
 const pick = (a) => a[Math.random() * a.length | 0];
+const fenPly = (fen) => { const f = fen.split(' '); return (Math.max(1, +f[5] || 1) - 1) * 2 + (f[1] === 'b' ? 1 : 0); };
+function moveText() {
+  const h = B.game.history(); let s = '';
+  h.forEach((m, i) => { const ply = B.startPly + i; if (ply % 2 === 0) s += `${(ply >> 1) + 1}. `; else if (i === 0) s += `${(ply >> 1) + 1}... `; s += m.san + ' '; });
+  return ((B.prevMoves ? B.prevMoves + ' ' : '') + s).trim();
+}
 
 function battle(def, music) {
   return new Promise(async (resolve) => {
@@ -721,7 +755,7 @@ function battle(def, music) {
     const game = new Chess(pz ? pz.fen : undefined);
     const pc = pz ? game.turn() : (def.color || 'w');
     B = { def, game, pc, flip: pc === 'b', sel: null, targets: [], last: null, hint: null, drag: null, anim: null, busy: false, over: false,
-      theme: WD.THEMES[pz ? 'riddle' : map.theme] || WD.THEMES.village, puzzle: pz, pzI: 0, resolve, startPly: game.turn() === 'w' ? 0 : 1, hp: [100, 100] };
+      theme: WD.THEMES[pz ? 'riddle' : map.theme] || WD.THEMES.village, puzzle: pz, pzI: 0, resolve, startPly: fenPly(game.fen()), prevMoves: '', trick: null, stareUsed: false, hp: [100, 100] };
     // transition: flash
     AU.sfx('encounter');
     for (let i = 0; i < 3; i++) { await fade(true, true); await fade(false); }
@@ -731,6 +765,7 @@ function battle(def, music) {
     $('#meName').textContent = pz ? 'Kit' : `Kit (${S.elo})`;
     $('#meTitle').textContent = pz ? 'Puzzle solver' : `Playing ${pc === 'w' ? 'white' : 'black'}`;
     drawPort($('#oppPort'), def.portrait); drawPort($('#mePort'), 'hero');
+    const jp = $('#joeyPort'); jp.classList.toggle('hide', !S.joey || !!pz); if (S.joey && SP.portraits.joey) drawPort(jp, 'joey');
     $('#logLines').innerHTML = ''; $('#banner').classList.add('hide'); $('#promo').classList.add('hide');
     bEl.classList.remove('hide'); $('#hud').classList.add('hide'); $('#menuBtn').classList.add('hide');
     layoutBattle(); requestAnimationFrame(layoutBattle);
@@ -784,6 +819,7 @@ function select(sq) { B.sel = sq; B.targets = sq ? legalFrom(sq) : []; drawBoard
 function myTurn() { return B && !B.over && !B.busy && !B.anim && B.game.turn() === B.pc; }
 function canvasPt(e) { const r = bc.getBoundingClientRect(); return [(e.clientX - r.left) * BS / r.width, (e.clientY - r.top) * BS / r.height]; }
 bc.addEventListener('pointerdown', (e) => {
+  if (B && B.trick) { e.preventDefault(); const [x, y] = canvasPt(e), sq = xySq(x, y); trickTap(sq); return; }
   if (!myTurn()) return;
   e.preventDefault(); AU.unlock();
   const [x, y] = canvasPt(e), sq = xySq(x, y); if (!sq) return;
@@ -885,17 +921,20 @@ $('#cHint').onclick = async () => {
   if (!myTurn() || S.items.owl < 1) return;
   S.items.owl--; AU.sfx('item');
   if (B.puzzle) { const u = B.puzzle.moves[B.pzI]; B.hint = { from: u.slice(0, 2), to: u.slice(2, 4) }; log('The owl hoots at the glowing squares.', 'g'); updCaps(); return; }
-  B.busy = true; updCaps(); log('The owl is thinking...', 'g');
+  await bestMoveHint('owl');
+};
+async function bestMoveHint(who) {
+  B.busy = true; updCaps(); log(who === 'owl' ? 'The owl is thinking...' : 'Joey narrows his eyes at the board...', 'g');
   let r = null; try { r = await think(B.game.fen(), { timeMs: 900, skill: 20, history: B.game.history().map((m) => m.fenBefore) }); } catch (e) {}
   if (!B || B.over) return;
   B.busy = false;
   if (r && r.best) {
     B.hint = { from: r.best.from, to: r.best.to };
-    log(`The owl suggests ${r.san}.`, 'g');
+    log(who === 'owl' ? `The owl suggests ${r.san}.` : `Joey stares hard at ${r.best.from}, then at ${r.best.to}. (${r.san})`, 'g');
     setHp(...hpFrom(r.mate != null ? (r.mate > 0 ? 3000 : -3000) : r.score));
   }
   updCaps(); drawBoard();
-};
+}
 $('#cUndo').onclick = () => {
   if (!myTurn() || S.items.scroll < 1 || B.puzzle) return;
   const h = B.game.history(); if (h.length < 2) return;
@@ -910,8 +949,142 @@ $('#cRes').onclick = async () => {
   pressHook = prev;
   if (r === 0 && B && !B.over) { killWorker(); endBattle('lose', B.puzzle ? 'You step away from the stone.' : 'You resigned.'); }
 };
+
+// ---------- Joey's tricks ----------
+const sqIdx = (sq) => (8 - +sq[1]) * 8 + (sq.charCodeAt(0) - 97);
+const idxSq = (i) => 'abcdefgh'[i % 8] + (8 - (i >> 3));
+function fenFrom(arr, turn, castling, half, full) {
+  const rows = [];
+  for (let r = 0; r < 8; r++) {
+    let row = '', e = 0;
+    for (let f = 0; f < 8; f++) { const p = arr[r * 8 + f]; if (!p) { e++; continue; } if (e) { row += e; e = 0; } row += p.color === 'w' ? p.type.toUpperCase() : p.type; }
+    rows.push(row + (e || ''));
+  }
+  const at = (sq, t, c) => { const p = arr[sqIdx(sq)]; return p && p.type === t && p.color === c; };
+  let cs = '';
+  if (castling.includes('K') && at('e1', 'k', 'w') && at('h1', 'r', 'w')) cs += 'K';
+  if (castling.includes('Q') && at('e1', 'k', 'w') && at('a1', 'r', 'w')) cs += 'Q';
+  if (castling.includes('k') && at('e8', 'k', 'b') && at('h8', 'r', 'b')) cs += 'k';
+  if (castling.includes('q') && at('e8', 'k', 'b') && at('a8', 'r', 'b')) cs += 'q';
+  return `${rows.join('/')} ${turn} ${cs || '-'} - ${half} ${full}`;
+}
+function tryFen(fen) { try { const g = new Chess(fen); return g.fen ? g : null; } catch (e) { return null; } }
+// Position after a trick. passTurn: the trick counts as Kit's move.
+function trickFen(mutate, passTurn) {
+  const f = B.game.fen().split(' '), arr = B.game.board().map((p) => (p ? { type: p.type, color: p.color } : null));
+  mutate(arr);
+  const turn = passTurn ? (f[1] === 'w' ? 'b' : 'w') : f[1];
+  const full = passTurn && f[1] === 'b' ? +f[5] + 1 : +f[5];
+  const fen = fenFrom(arr, turn, f[2], passTurn ? 0 : +f[4], full);
+  const g = tryFen(fen);
+  if (!g) return null;
+  if (!g.moves().length && !g.isCheckmate()) return null; // never trick the game into a stalemate
+  return fen;
+}
+const PNAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+const KNIGHT = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+function pounceCands() {
+  const them = B.pc === 'w' ? 'b' : 'w', out = [];
+  B.game.board().forEach((p, i) => {
+    if (!p || p.color !== them || !'pnbr'.includes(p.type)) return;
+    const fen = trickFen((a) => { a[i] = null; }, false);
+    if (fen) out.push({ sq: idxSq(i), fen, desc: `${PNAME[p.type]} on ${idxSq(i)} swatted away` });
+  });
+  return out;
+}
+function leapCands() {
+  const out = [], b = B.game.board();
+  b.forEach((p, i) => {
+    if (!p || p.color !== B.pc || p.type === 'k') return;
+    const f0 = i % 8, r0 = i >> 3;
+    for (const [df, dr] of KNIGHT) {
+      const f = f0 + df, r = r0 + dr; if (f < 0 || f > 7 || r < 0 || r > 7) continue;
+      const j = r * 8 + f, t = b[j];
+      if (t && (t.color === B.pc || t.type === 'k')) continue;
+      if (p.type === 'n') continue; // a knight already leaps; give other pieces the trick
+      const promo = p.type === 'p' && (r === 0 || r === 7);
+      const fen = trickFen((a) => { a[j] = promo ? { type: 'q', color: p.color } : a[i]; a[i] = null; }, true);
+      if (fen) out.push({ from: idxSq(i), sq: idxSq(j), fen, piece: p.color + (promo ? 'q' : p.type), desc: `${PNAME[p.type]} leaps ${idxSq(i)}-${idxSq(j)}${t ? `, catching a ${PNAME[t.type]}` : ''}${promo ? ' and becomes a queen' : ''}` });
+    }
+  });
+  return out;
+}
+function graveyard() {
+  const start = { p: 8, n: 2, b: 2, r: 2, q: 1 }, cnt = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+  for (const p of B.game.board()) if (p && p.color === B.pc && cnt[p.type] !== undefined) cnt[p.type]++;
+  return ['q', 'r', 'b', 'n', 'p'].filter((t) => cnt[t] < start[t]);
+}
+function reviveCands(type) {
+  const out = [], b = B.game.board(), back = B.pc === 'w' ? [7, 6] : [0, 1];
+  for (const r of back) for (let f = 0; f < 8; f++) {
+    const j = r * 8 + f; if (b[j]) continue;
+    if (type === 'p' && r !== back[1]) continue;
+    const fen = trickFen((a) => { a[j] = { type, color: B.pc }; }, true);
+    if (fen) out.push({ sq: idxSq(j), fen, desc: `a ${PNAME[type]} returns on ${idxSq(j)}` });
+  }
+  return out;
+}
+function cancelTrick(msg) { if (!B || !B.trick) return; B.trick = null; log(msg || 'Joey loses interest and licks a paw.', 'g'); updCaps(); drawBoard(); }
+async function joeyMenu() {
+  if (!B || B.puzzle || B.over) return;
+  if (B.trick) { cancelTrick(); return; }
+  if (!myTurn()) return;
+  select(null);
+  const it = S.items;
+  const r = await menu([
+    { label: B.stareUsed ? "Joey's stare (used)" : "Joey's stare (free)", note: 'Once per battle Joey stares at the best move.', disabled: B.stareUsed },
+    { label: `Fish Treat x${it.fish}`, note: 'Joey pounces: remove an enemy pawn, knight, bishop or rook. Does not use your turn.', disabled: it.fish < 1 },
+    { label: `Yarn Ball x${it.yarn}`, note: 'Cat leap: one of your pieces jumps like a knight. Uses your turn.', disabled: it.yarn < 1 },
+    { label: `Ninth Life x${it.life}`, note: 'Bring a captured piece back to your back two rows. Uses your turn.', disabled: it.life < 1 || !graveyard().length },
+    { label: 'Never mind' }
+  ], { top: true });
+  if (!B || !myTurn()) return;
+  if (r === 0) { B.stareUsed = true; AU.sfx('select'); await bestMoveHint('joey'); return; }
+  let cands = [], stage = 'target', ghost = null, item = null, type = null;
+  if (r === 1) { item = 'fish'; cands = pounceCands(); }
+  else if (r === 2) { item = 'yarn'; cands = leapCands(); stage = 'pick'; }
+  else if (r === 3) {
+    item = 'life'; const g = graveyard();
+    if (g.length === 1) type = g[0];
+    else {
+      const k = await menu(g.map((t) => ({ label: PNAME[t][0].toUpperCase() + PNAME[t].slice(1) })).concat([{ label: 'Never mind' }]), { top: true });
+      if (k < 0 || k >= g.length || !B) return; type = g[k];
+    }
+    cands = reviveCands(type); ghost = B.pc + type;
+  } else return;
+  if (!cands.length) { log("Joey looks around, but there is nowhere for that trick right now.", 'g'); return; }
+  B.trick = { item, stage, cands, all: cands, ghost, type };
+  log(r === 1 ? 'Joey crouches, tail swishing. Tap an enemy piece to pounce!' : r === 2 ? 'Joey bats the yarn. Tap one of your pieces to make it leap.' : `Tap a glowing square to bring back your ${PNAME[type]}.`, 'g');
+  AU.sfx('select'); updCaps(); drawBoard();
+}
+function trickTap(sq) {
+  const t = B.trick; if (!sq) return cancelTrick();
+  if (t.stage === 'pick') {
+    const mine = t.all.filter((c) => c.from === sq);
+    if (!mine.length) return cancelTrick();
+    t.from = sq; t.stage = 'target'; t.cands = mine; AU.sfx('blip'); drawBoard(); return;
+  }
+  const c = t.cands.find((q) => q.sq === sq);
+  if (!c) { if (t.item === 'yarn') { const mine = t.all.filter((q) => q.from === sq); if (mine.length) { t.from = sq; t.cands = mine; drawBoard(); return; } } return cancelTrick(); }
+  applyTrick(t, c);
+}
+function applyTrick(t, c) {
+  S.items[t.item]--;
+  const segment = moveText();
+  const g = new Chess(c.fen);
+  B.prevMoves = (segment ? segment + ' ' : '') + `[Joey: ${c.desc}]`;
+  B.game = g; B.startPly = fenPly(c.fen); B.trick = null; B.sel = null; B.targets = []; B.hint = null;
+  if (t.item === 'fish') { B.last = { from: c.sq, to: c.sq }; AU.sfx('capture'); log(`Joey pounces! The ${c.desc}.`, 'g'); }
+  else if (t.item === 'yarn') { B.last = { from: c.from, to: c.sq }; B.anim = { from: c.from, to: c.sq, piece: c.piece, t0: performance.now(), dur: 260 }; AU.sfx('promote'); log(`Boing! The ${c.desc}.`, 'g'); }
+  else { B.last = { from: c.sq, to: c.sq }; AU.sfx('heal'); log(`Nine lives! ${c.desc[0].toUpperCase() + c.desc.slice(1)}.`, 'g'); }
+  if (Math.random() < .6) { const q = B.def.quips || {}; log(`${B.def.name}: ${pick(['Hey! Is that cat allowed to do that?', 'No fair, a cat!', 'What a fluffy menace.', 'Shoo, kitty!'])}`, 'o'); }
+  updCaps(); drawBoard();
+  if (checkOver()) return;
+  if (t.item !== 'fish') engineTurn();
+}
+$('#cJoey').onclick = () => joeyMenu();
 // keyboard in battle: B = deselect, A = nothing
-const battleKeys = (k) => { if (mode === 'battle' && B && !pressHook && k === 'b') { select(null); } };
+const battleKeys = (k) => { if (mode === 'battle' && B && !pressHook && k === 'b') { if (B.trick) cancelTrick(); else select(null); } };
 
 // =====================================================================
 // ENDING / TITLE / BOOT
@@ -938,10 +1111,17 @@ function drawTitle() {
   requestAnimationFrame(drawTitle);
 }
 function startGame(st, diff) {
-  S = Object.assign(fresh(), st || {}); if (diff) S.diff = diff; S.items = Object.assign({ owl: 0, scroll: 0 }, S.items); S.flags = S.flags || {};
+  S = Object.assign(fresh(), st || {}); if (diff) S.diff = diff; if (!st) S.joey = 1; S.items = Object.assign({ owl: 0, scroll: 0, fish: 0, yarn: 0, life: 0 }, S.items); S.flags = S.flags || {};
   $('#title').classList.add('hide'); mode = 'walk';
   loadMap(S.map, S.x, S.y, S.dir); render(); screen.focus();
   if (!st) runScript(async () => { await waitF(20); await say(['Kit! Kit, wake up! Come and talk to me.'], 'Mom'); });
+  else if (!S.joey) runScript(async () => {
+    S.joey = 1; J = { x: P.x, y: P.y, px: P.px, py: P.py, dir: P.dir, moving: false, f: 0, sprite: 'joey', joey: 1 };
+    give({ fish: 1, yarn: 1, life: 1 }); save(); joeyHeart = frame + 90; AU.sfx('item');
+    await waitF(20);
+    await say(['Mrrrp! A big fluffy black cat trots up and sits on your foot.', 'It is Joey! He has decided to come along on your adventure.',
+      'Joey brought a Fish Treat, a Yarn Ball and a Ninth Life. Tap the Joey button in a battle to use his tricks.']);
+  });
 }
 function showTitle() {
   mode = 'title'; $('#title').classList.remove('hide'); $('#hud').classList.add('hide'); $('#menuBtn').classList.add('hide');
@@ -972,6 +1152,8 @@ const titleHook = (k) => {
   if (k === 'a' || k === 'start') { const a = document.activeElement; if (a && a.closest('#title')) a.click(); }
 };
 
+// read-only peek for automated tests
+window.__cq = { get battle() { return B; }, get state() { return S; } };
 // hot reload state
 try { window.claude?.hot?.snapshot(() => ({ save: S, playing: mode !== 'title' })); } catch (e) {}
 function boot(data) {
