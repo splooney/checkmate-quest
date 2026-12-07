@@ -1,0 +1,946 @@
+/* Checkmate Quest: game engine (overworld, dialogs, chess battles). */
+{
+const $ = (s) => document.querySelector(s);
+const TS = 16;
+const SP = window.SPRITES || { palette: {}, tiles: {}, chars: {}, pieces: {}, portraits: {}, ui: {} };
+const WD = window.WORLD;
+const AU = window.AUDIO || { unlock() {}, music() {}, sfx() {}, setMuted() {}, muted: false };
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+// ---------- sprites ----------
+const sprCache = new Map();
+function spr(rows, key) {
+  if (key && sprCache.has(key)) return sprCache.get(key);
+  const c = document.createElement('canvas');
+  if (!rows || !rows.length) {
+    c.width = c.height = 16; const x = c.getContext('2d'); x.fillStyle = '#f0f'; x.fillRect(4, 4, 8, 8);
+    if (key) sprCache.set(key, c); return c;
+  }
+  const h = rows.length, w = rows[0].length; c.width = w; c.height = h;
+  const x = c.getContext('2d'), img = x.createImageData(w, h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const ch = rows[j][i]; if (ch === '.' || ch === undefined) continue;
+    const hex = SP.palette[ch]; if (!hex) continue;
+    const n = parseInt(hex.slice(1, 7), 16), o = (j * w + i) * 4;
+    img.data[o] = n >> 16; img.data[o + 1] = (n >> 8) & 255; img.data[o + 2] = n & 255; img.data[o + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  if (key) sprCache.set(key, c);
+  return c;
+}
+const tileImg = (n) => spr(SP.tiles[n], 't:' + n);
+// object tiles (chest, statue, sign) are drawn on grass: cut the grass out so they sit on any floor
+function objImg(n) {
+  const k = 'o:' + n; if (sprCache.has(k)) return sprCache.get(k);
+  const src = SP.tiles[n], bg = SP.tiles.grass;
+  const rows = src && bg ? src.map((r, j) => [...r].map((ch, i) => (ch === bg[j][i] ? '.' : ch)).join('')) : src;
+  return spr(rows, k);
+}
+const pieceImg = (k) => spr(SP.pieces[k], 'p:' + k);
+const portImg = (n) => spr(SP.portraits[n] || SP.portraits.pawn_grunt, 'P:' + n);
+const uiImg = (n) => spr(SP.ui[n], 'u:' + n);
+function charImg(name, dir, f) {
+  const ch = SP.chars[name] || SP.chars.villager || SP.chars.hero;
+  const fr = ch && ch[dir] ? ch[dir][f] || ch[dir][0] : null;
+  return spr(fr, 'c:' + name + dir + f);
+}
+const urlCache = new Map();
+const imgURL = (c, k) => { if (!urlCache.has(k)) urlCache.set(k, c.toDataURL()); return urlCache.get(k); };
+
+// ---------- state ----------
+const fresh = () => ({ map: WD.START.map, x: WD.START.x, y: WD.START.y, dir: WD.START.dir, flags: {}, coins: 0,
+  items: { owl: 0, scroll: 0 }, crowns: 0, wins: 0, losses: 0, entry: { map: WD.START.map, x: WD.START.x, y: WD.START.y, dir: 'up' }, done: 0 });
+let S = fresh();
+const SAVE_KEY = 'cq-save';
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
+function loadSave() { try { const t = localStorage.getItem(SAVE_KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+
+let mode = 'title';   // title | walk | script | battle
+let map = null, npcs = [], P = null, frame = 0;
+
+// ---------- canvas / scaling ----------
+const screen = $('#screen'), cv = $('#scr'), cx = cv.getContext('2d');
+let scale = 3, VWpx = 256, VHpx = 208;
+function resize() {
+  const w = screen.clientWidth, h = screen.clientHeight;
+  let s = Math.min(w / (TS * 12), h / (TS * 9));
+  s = s >= 3 ? Math.floor(s) : Math.max(1.5, Math.floor(s * 4) / 4);
+  scale = s;
+  VWpx = Math.ceil(w / s); VHpx = Math.ceil(h / s);
+  cv.width = VWpx; cv.height = VHpx;
+  cv.style.width = VWpx * s + 'px'; cv.style.height = VHpx * s + 'px';
+  cv.style.left = Math.floor((w - VWpx * s) / 2) + 'px'; cv.style.top = Math.floor((h - VHpx * s) / 2) + 'px';
+  const u = Math.max(1.4, Math.min(3.2, Math.min(w / 300, h / 250)));
+  document.documentElement.style.setProperty('--u', u.toFixed(2) + 'px');
+  cx.imageSmoothingEnabled = false;
+  if (mode === 'battle') layoutBattle();
+}
+const ro = new ResizeObserver(resize); ro.observe(screen);
+
+// ---------- input ----------
+const held = new Set(); let pressed = new Set();
+const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+  KeyZ: 'a', Space: 'a', KeyJ: 'a', KeyX: 'b', Escape: 'b', KeyK: 'b', Backspace: 'b', Enter: 'start', KeyM: 'start' };
+function press(k) { const was = held.has(k); held.add(k); AU.unlock(); if (pressHook) { pressHook(k); return; } if (!was) pressed.add(k); if (mode === 'title') titleHook(k); else if (mode === 'battle') battleKeys(k); }
+function release(k) { held.delete(k); }
+addEventListener('keydown', (e) => {
+  const k = KEYMAP[e.code]; if (!k) return;
+  e.preventDefault(); if (!e.repeat) press(k);
+});
+addEventListener('keyup', (e) => { const k = KEYMAP[e.code]; if (k) release(k); });
+addEventListener('blur', () => held.clear());
+for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => AU.unlock(), { capture: true });
+
+// press listeners for dialog / menus (promise-based UI)
+let pressHook = null;
+
+// ---------- dialog ----------
+const dlg = $('#dlg'), dlgText = $('#dlgText'), dlgName = $('#dlgName'), dlgMore = $('#dlgMore');
+let typing = null;
+function fill(t) { return String(t).replace(/\{coins\}/g, S.coins); }
+function say(lines, who) {
+  if (!Array.isArray(lines)) lines = [lines];
+  lines = lines.filter(Boolean);
+  if (!lines.length) return Promise.resolve();
+  return new Promise((res) => {
+    let i = 0;
+    dlg.classList.remove('hide');
+    if (who) { dlgName.textContent = who; dlgName.classList.remove('hide'); } else dlgName.classList.add('hide');
+    const show = () => {
+      const t = fill(lines[i]); let n = 0; dlgText.textContent = ''; dlgMore.classList.add('hide');
+      typing = { t, n, done: false };
+    };
+    show();
+    const adv = () => {
+      if (!typing) return;
+      if (!typing.done) { typing.n = typing.t.length; return; }
+      i++;
+      if (i >= lines.length) { typing = null; pressHook = null; dlg.classList.add('hide'); res(); return; }
+      AU.sfx('select'); show();
+    };
+    pressHook = (k) => { if (k === 'a' || k === 'b') adv(); };
+  });
+}
+function typeTick() {
+  if (!typing || typing.done) return;
+  const prev = typing.n; typing.n = Math.min(typing.t.length, typing.n + 1.5);
+  if (Math.floor(typing.n) !== Math.floor(prev) && frame % 3 === 0) AU.sfx('blip');
+  dlgText.textContent = typing.t.slice(0, Math.floor(typing.n));
+  if (typing.n >= typing.t.length) { typing.done = true; dlgMore.classList.remove('hide'); }
+}
+// menu: items [{label, disabled, note}] -> index or -1
+const menuEl = $('#menu');
+function menu(items, opt = {}) {
+  return new Promise((res) => {
+    let sel = items.findIndex((it) => !it.disabled); if (sel < 0) sel = 0;
+    menuEl.innerHTML = '';
+    const btns = items.map((it, i) => {
+      const b = document.createElement('button'); b.className = 'it'; b.textContent = it.label;
+      if (it.disabled) b.disabled = true;
+      b.onclick = () => { if (!it.disabled) done(i); };
+      b.onpointerenter = () => { if (!it.disabled) { sel = i; draw(); } };
+      menuEl.appendChild(b); return b;
+    });
+    const note = document.createElement('div'); note.className = 'note'; menuEl.appendChild(note);
+    const draw = () => { btns.forEach((b, i) => b.classList.toggle('on', i === sel)); note.textContent = items[sel] && items[sel].note || ''; note.classList.toggle('hide', !note.textContent); };
+    const done = (i) => { pressHook = prevHook; menuEl.classList.add('hide'); AU.sfx(i < 0 ? 'cancel' : 'select'); res(i); };
+    const prevHook = pressHook;
+    menuEl.style.top = opt.top ? 'calc(var(--u)*6)' : ''; menuEl.style.bottom = opt.top ? '' : 'calc(var(--u)*64)';
+    menuEl.classList.remove('hide'); draw();
+    pressHook = (k) => {
+      if (k === 'up' || k === 'down') {
+        const d = k === 'up' ? -1 : 1;
+        for (let n = 1; n <= items.length; n++) { const j = (sel + d * n + items.length * 9) % items.length; if (!items[j].disabled) { sel = j; break; } }
+        AU.sfx('blip'); draw();
+      } else if (k === 'a') done(sel); else if (k === 'b' || k === 'start') done(opt.noCancel ? sel : -1);
+    };
+  });
+}
+async function ask(text, who, opts = ['Yes', 'No']) {
+  dlg.classList.remove('hide'); dlgText.textContent = fill(text); dlgMore.classList.add('hide');
+  if (who) { dlgName.textContent = who; dlgName.classList.remove('hide'); } else dlgName.classList.add('hide');
+  const r = await menu(opts.map((l) => ({ label: l })));
+  dlg.classList.add('hide');
+  return r < 0 ? opts.length - 1 : r;
+}
+const waitF = (n) => new Promise((r) => { const end = frame + n; waiters.push({ end, r }); });
+let waiters = [];
+const fadeEl = $('#fade');
+const fade = (on, white) => new Promise((r) => { fadeEl.classList.toggle('white', !!white); fadeEl.style.opacity = on ? 1 : 0; setTimeout(r, 260); });
+
+// ---------- map ----------
+function tileAt(m, x, y) { const r = m.rows[y]; return r ? r[x] : undefined; }
+function solidTile(x, y) {
+  const c = tileAt(map, x, y); if (c === undefined) return true;
+  const L = WD.LEGEND[c]; if (!L || L[1]) return true;
+  return (map.objs || []).some((o) => o.x === x && o.y === y);
+}
+function npcAt(x, y, except) { return npcs.find((n) => n !== except && !n.hidden && ((n.x === x && n.y === y) || (n.moving && n.tx === x && n.ty === y))); }
+function free(x, y, who) {
+  if (solidTile(x, y)) return false;
+  if (npcAt(x, y, who)) return false;
+  if (who !== P && P && ((P.x === x && P.y === y) || (P.moving && P.tx === x && P.ty === y))) return false;
+  return true;
+}
+const beaten = (d) => !!S.flags['t:' + d.id];
+const moved = (d) => (d.trainer && beaten(d)) || (d.gate && S.flags['g:' + d.id]);
+function loadMap(id, x, y, dir) {
+  map = WD.MAPS[id]; S.map = id;
+  P = { x, y, px: x * TS, py: y * TS, dir: dir || 'down', moving: false, f: 0, sprite: 'hero' };
+  npcs = (map.npcs || []).map((d) => {
+    const pos = d.after && moved(d) ? d.after : d;
+    return { d, x: pos.x, y: pos.y, hx: pos.x, hy: pos.y, px: pos.x * TS, py: pos.y * TS, dir: moved(d) ? 'down' : d.dir, moving: false, f: 0, sprite: d.sprite,
+      timer: 60 + Math.random() * 120 | 0, talkI: 0 };
+  });
+  AU.music(map.music);
+  showArea(map.name);
+  updHud();
+}
+let areaT = null;
+function showArea(name) {
+  const a = $('#area'); a.textContent = name; a.classList.remove('hide'); a.style.opacity = 1;
+  clearTimeout(areaT); areaT = setTimeout(() => { a.style.opacity = 0; setTimeout(() => a.classList.add('hide'), 600); }, 1800);
+}
+function updHud() {
+  const h = $('#hud'); h.classList.toggle('hide', mode === 'title'); $('#menuBtn').classList.toggle('hide', mode === 'title');
+  $('#hudCrown').innerHTML = `<img alt="" src="${imgURL(uiImg('crown'), 'crown')}">${S.crowns}/${WD.CROWNS_NEEDED}`;
+  $('#hudCoin').innerHTML = `<img alt="" src="${imgURL(uiImg('coin'), 'coin')}">${S.coins}`;
+}
+
+// ---------- movement ----------
+const SPEED = 2;
+function startStep(e, dir) {
+  e.dir = dir; const [dx, dy] = DIRS[dir];
+  const nx = e.x + dx, ny = e.y + dy;
+  if (!free(nx, ny, e)) return false;
+  e.moving = true; e.tx = nx; e.ty = ny; e.f ^= 1; return true;
+}
+function stepUpdate(e) {
+  if (!e.moving) return false;
+  const gx = e.tx * TS, gy = e.ty * TS;
+  e.px += Math.sign(gx - e.px) * Math.min(SPEED, Math.abs(gx - e.px));
+  e.py += Math.sign(gy - e.py) * Math.min(SPEED, Math.abs(gy - e.py));
+  if (e.px === gx && e.py === gy) { e.x = e.tx; e.y = e.ty; e.moving = false; return true; }
+  return false;
+}
+let bumpCd = 0;
+function walkUpdate() {
+  if (P.moving) {
+    if (stepUpdate(P)) arrived();
+    return;
+  }
+  if (pressed.has('start')) { P.path = null; openMenu(); return; }
+  if (pressed.has('a')) { P.path = null; interact(); return; }
+  if (P.path) { followPath(); return; }
+  const dir = ['up', 'down', 'left', 'right'].find((d) => held.has(d));
+  if (dir) {
+    if (!startStep(P, dir)) { P.dir = dir; if (bumpCd <= 0) { AU.sfx('bump'); bumpCd = 18; } }
+  }
+}
+function arrived() {
+  if (P.path && !P.path.length && !P.goal) P.path = null;
+  const w = map.warps.find((q) => q.x === P.x && q.y === P.y);
+  if (w) { warp(w); return; }
+  checkSight();
+}
+async function warp(w) {
+  mode = 'script';
+  const target = WD.MAPS[w.to];
+  AU.sfx(w.to === 'castle' || map.rows.length < 9 || target.rows.length < 9 ? 'door' : 'stairs');
+  await fade(true);
+  loadMap(w.to, w.tx, w.ty, w.dir);
+  if (!WD.MAPS[w.to].rows.every((r) => r.length <= 10)) S.entry = { map: w.to, x: w.tx, y: w.ty, dir: w.dir };
+  S.x = P.x; S.y = P.y; S.dir = P.dir; save();
+  render();
+  await fade(false);
+  mode = 'walk';
+  checkSight();
+}
+function npcUpdate() {
+  for (const n of npcs) {
+    if (n.moving) { stepUpdate(n); continue; }
+    if (mode !== 'walk' || !n.d.wander || n.scripted) continue;
+    if (--n.timer > 0) continue;
+    n.timer = 90 + Math.random() * 150 | 0;
+    const ds = Object.keys(DIRS), dir = ds[Math.random() * 4 | 0];
+    const [dx, dy] = DIRS[dir];
+    if (Math.abs(n.x + dx - n.hx) > 2 || Math.abs(n.y + dy - n.hy) > 2) { n.dir = dir; continue; }
+    startStep(n, dir);
+  }
+}
+
+
+// ---------- tap to move ----------
+function bfs(goals, avoidGoalSolid) {
+  // shortest path from P to any tile in goals (Set of "x,y"); returns list of [x,y] steps
+  const key = (x, y) => x + ',' + y, prev = new Map([[key(P.x, P.y), null]]), q = [[P.x, P.y]];
+  while (q.length) {
+    const [x, y] = q.shift();
+    if (goals.has(key(x, y))) { const out = []; let k = key(x, y); while (k && k !== key(P.x, P.y)) { out.unshift(k.split(',').map(Number)); k = prev.get(k); } return out; }
+    for (const [dx, dy] of Object.values(DIRS)) {
+      const nx = x + dx, ny = y + dy, k = key(nx, ny);
+      if (prev.has(k) || !free(nx, ny, P)) continue;
+      prev.set(k, key(x, y)); q.push([nx, ny]);
+      if (prev.size > 4000) return null;
+    }
+  }
+  return null;
+}
+function tapAt(clientX, clientY) {
+  const r = cv.getBoundingClientRect();
+  const wx = (clientX - r.left) / scale + lastCam[0], wy = (clientY - r.top) / scale + lastCam[1];
+  const tx = Math.floor(wx / TS), ty = Math.floor(wy / TS);
+  if (tx === P.x && ty === P.y) { P.path = null; return; }
+  const n = npcAt(tx, ty) || npcAt(tx, Math.floor((wy + 4) / TS)); // tall sprites: allow tapping their head
+  const o = (map.objs || []).find((q) => q.x === tx && q.y === ty);
+  const target = n ? [n.x, n.y] : o ? [o.x, o.y] : null;
+  let path;
+  if (target) {
+    const goals = new Set(Object.values(DIRS).map(([dx, dy]) => (target[0] + dx) + ',' + (target[1] + dy)));
+    if (goals.has(P.x + ',' + P.y)) { faceTo(target); interact(); return; }
+    path = bfs(goals);
+    P.goal = path ? target : null;
+  } else {
+    path = bfs(new Set([tx + ',' + ty]));
+    if (!path) { // tapped a wall: walk to the nearest reachable tile beside it
+      const g = new Set(); for (let d = 1; d <= 2 && !path; d++) { for (let x = tx - d; x <= tx + d; x++) for (let y = ty - d; y <= ty + d; y++) g.add(x + ',' + y); path = bfs(g); }
+    }
+    P.goal = null;
+  }
+  if (!path) { AU.sfx('bump'); P.path = null; return; }
+  AU.sfx('blip');
+  P.path = path; P.dest = path.length ? path[path.length - 1] : [P.x, P.y];
+  if (!path.length && P.goal) { faceTo(P.goal); interact(); P.path = null; }
+}
+function faceTo([x, y]) { P.dir = x > P.x ? 'right' : x < P.x ? 'left' : y > P.y ? 'down' : 'up'; }
+function followPath() {
+  if (!P.path.length) {
+    const g = P.goal; P.path = null; P.goal = null;
+    if (g) { faceTo(g); interact(); }
+    return;
+  }
+  const [nx, ny] = P.path[0];
+  const dir = nx > P.x ? 'right' : nx < P.x ? 'left' : ny > P.y ? 'down' : 'up';
+  if (startStep(P, dir)) { P.path.shift(); return; }
+  // blocked (someone walked in the way): re-plan once
+  const end = P.goal ? null : P.dest;
+  if (end) { const np = bfs(new Set([end[0] + ',' + end[1]])); if (np && np.length) { P.path = np; return; } }
+  else if (P.goal) { const g = P.goal, np = bfs(new Set(Object.values(DIRS).map(([dx, dy]) => (g[0] + dx) + ',' + (g[1] + dy)))); if (np) { P.path = np; return; } }
+  P.path = null; P.goal = null;
+}
+screen.addEventListener('pointerdown', (e) => {
+  AU.unlock();
+  if (e.target.closest('button, #battle, #title, #menu')) return;
+  if (mode === 'walk' && map) { e.preventDefault(); tapAt(e.clientX, e.clientY); return; }
+  if (pressHook && !menuEl.classList.contains('hide')) return;
+  if (pressHook && !dlg.classList.contains('hide')) { e.preventDefault(); pressHook('a'); }
+});
+$('#menuBtn').addEventListener('click', () => { if (mode === 'walk') { P.path = null; openMenu(); } });
+
+// ---------- interaction ----------
+function facing() { const [dx, dy] = DIRS[P.dir]; return [P.x + dx, P.y + dy]; }
+async function interact() {
+  const [fx, fy] = facing();
+  const n = npcAt(fx, fy);
+  if (n && !n.moving) { await runScript(() => talk(n)); return; }
+  const o = (map.objs || []).find((q) => q.x === fx && q.y === fy);
+  if (o) await runScript(() => useObj(o));
+}
+async function runScript(fn) {
+  mode = 'script'; if (P) { P.path = null; P.goal = null; }
+  try { await fn(); } catch (e) { console.error(e); }
+  if (mode === 'script') mode = 'walk';
+  pressed.clear();
+}
+const opp = { up: 'down', down: 'up', left: 'right', right: 'left' };
+function itemText(g) {
+  const p = [];
+  if (g.owl) p.push(`${g.owl} Owl Feather${g.owl > 1 ? 's' : ''}`);
+  if (g.scroll) p.push(`${g.scroll} Undo Scroll${g.scroll > 1 ? 's' : ''}`);
+  if (g.coins) p.push(`${g.coins} coins`);
+  return p.join(', ');
+}
+function give(g) { S.items.owl += g.owl || 0; S.items.scroll += g.scroll || 0; S.coins += g.coins || 0; updHud(); }
+async function talk(n) {
+  const d = n.d; n.dir = opp[P.dir];
+  if (d.trainer && !beaten(d)) { await challenge(n); return; }
+  if (d.gate) {
+    if (S.flags['g:' + d.id]) { await say(d.gate.pass, d.name); return; }
+    if (S.crowns >= d.gate.need) {
+      await say(d.gate.pass, d.name); S.flags['g:' + d.id] = 1;
+      await npcWalkTo(n, d.after.x, d.after.y); n.dir = 'down'; save(); return;
+    }
+    await say(d.gate.block, d.name); return;
+  }
+  if (d.gift && !S.flags['gift:' + d.id]) {
+    await say(d.giftText, d.name); give(d.gift); S.flags['gift:' + d.id] = 1; AU.sfx('item');
+    await say(`Kit received ${itemText(d.gift)}!`); save(); return;
+  }
+  if (d.heal) {
+    const r = await ask('Rest a while? Your progress will be saved.', d.name);
+    if (r === 0) { await fade(true); AU.sfx('heal'); await waitF(50); S.entry = { map: S.map, x: P.x, y: P.y, dir: P.dir }; S.x = P.x; S.y = P.y; S.dir = P.dir; save(); await fade(false); AU.sfx('save'); await say('Rested and saved. Good luck out there!', d.name); }
+    else await say('Come back any time.', d.name);
+    return;
+  }
+  if (d.shop) { await shop(d); return; }
+  const t = d.talk || []; if (!t.length) return;
+  await say(t[n.talkI++ % t.length], d.name);
+}
+async function shop(d) {
+  await say('Welcome! Have a look.', d.name);
+  for (;;) {
+    const items = WD.SHOP.map((it) => ({ label: `${it.name} ${it.price}c`, note: `${it.desc} You have ${S.items[it.key]}.`, disabled: S.coins < it.price }));
+    items.push({ label: 'Leave', note: `Coins: ${S.coins}` });
+    dlg.classList.remove('hide'); dlgName.textContent = d.name; dlgName.classList.remove('hide'); dlgText.textContent = `You have ${S.coins} coins. What will it be?`; dlgMore.classList.add('hide');
+    const r = await menu(items);
+    if (r < 0 || r >= WD.SHOP.length) break;
+    const it = WD.SHOP[r]; S.coins -= it.price; S.items[it.key]++; AU.sfx('coin'); updHud();
+  }
+  dlg.classList.add('hide'); save();
+  await say('Thank you, come again!', d.name);
+}
+async function useObj(o) {
+  if (o.type === 'sign') { await say(o.text); return; }
+  if (o.type === 'chest') {
+    if (S.flags['c:' + o.id]) { await say('The chest is empty.'); return; }
+    S.flags['c:' + o.id] = 1; AU.sfx('item'); give(o.give); save();
+    await say(`Kit opened the chest and found ${itemText(o.give)}!`); return;
+  }
+  if (o.type === 'riddle') {
+    const pz = (window.PUZZLES || [])[o.puzzle];
+    if (!pz) { await say('The riddle stone is cracked and silent.'); return; }
+    if (S.flags['r:' + o.id]) { await say(['The riddle stone glows softly. You already solved it.', `"${pz.title}"`]); }
+    const r = await ask(`A riddle stone. "${pz.theme}: ${pz.title}". Try it?`, null);
+    if (r !== 0) return;
+    const res = await battle({ puzzle: pz, name: 'Riddle stone', title: `${pz.theme} - rated ${pz.rating}`, portrait: 'pawn_grunt' }, 'riddle');
+    if (res === 'win') {
+      if (!S.flags['r:' + o.id]) { S.flags['r:' + o.id] = 1; S.coins += o.reward; AU.sfx('coin'); updHud(); save(); await say(`The stone rumbles. Kit found ${o.reward} coins!`); }
+      else await say('Solved again. The stone hums approvingly.');
+    } else await say('The stone waits patiently for another try.');
+  }
+}
+function npcWalkTo(n, x, y) {
+  return new Promise((res) => {
+    const go = () => {
+      if (n.x === x && n.y === y) return res();
+      const dir = n.x < x ? 'right' : n.x > x ? 'left' : n.y < y ? 'down' : 'up';
+      const [dx, dy] = DIRS[dir]; n.dir = dir; n.moving = true; n.tx = n.x + dx; n.ty = n.y + dy; n.f ^= 1;
+      const iv = () => { if (!n.moving) go(); else waiters.push({ end: frame + 1, r: iv }); };
+      waiters.push({ end: frame + 1, r: iv });
+    };
+    go();
+  });
+}
+
+// ---------- trainers ----------
+let bubble = null;
+function checkSight() {
+  if (mode !== 'walk' && mode !== 'script') return;
+  for (const n of npcs) {
+    const t = n.d.trainer; if (!t || !t.sight || beaten(n.d) || n.moving) continue;
+    const [dx, dy] = DIRS[n.dir];
+    for (let i = 1; i <= t.sight; i++) {
+      const x = n.x + dx * i, y = n.y + dy * i;
+      if (P.x === x && P.y === y) { runScript(() => spotted(n, i)); return; }
+      if (solidTile(x, y) || npcAt(x, y, n)) break;
+    }
+  }
+}
+async function spotted(n, dist) {
+  mode = 'script';
+  AU.sfx('encounter'); bubble = { n, until: frame + 45 };
+  await waitF(45); bubble = null;
+  const [dx, dy] = DIRS[n.dir];
+  await npcWalkTo(n, P.x - dx, P.y - dy);
+  P.dir = opp[n.dir];
+  await challenge(n);
+}
+async function challenge(n) {
+  const d = n.d, t = d.trainer;
+  if (t.boss) AU.music(t.final ? 'boss' : 'boss');
+  await say(t.intro, t.name);
+  const res = await battle(t, t.boss ? 'boss' : 'battle');
+  if (res === 'win') {
+    S.flags['t:' + d.id] = 1; S.wins++;
+    await say(t.win, t.name);
+    give({ coins: t.reward }); AU.sfx('coin');
+    await say(`Kit won ${t.reward} coins!`);
+    if (t.boss && !t.final) {
+      S.crowns++; updHud(); AU.sfx('item');
+      await say(`Kit received a Crown Shard! (${S.crowns} of ${WD.CROWNS_NEEDED})`);
+    }
+    if (d.after) { await npcWalkTo(n, d.after.x, d.after.y); n.dir = 'down'; }
+    save();
+    if (t.final) await ending();
+  } else if (res === 'lose') {
+    S.losses++;
+    await say(t.lose, t.name);
+    const lost = Math.floor(S.coins * 0.1);
+    S.coins -= lost; updHud();
+    await say(`Kit retreats to regroup${lost ? `, dropping ${lost} coins` : ''}...`);
+    await fade(true);
+    const e = S.entry; loadMap(e.map, e.x, e.y, e.dir); save(); render();
+    await fade(false);
+  } else {
+    await say(['A draw! Neither side gives way.', 'Come back and try again.'], t.name);
+    n.dir = d.dir;
+  }
+  AU.music(map.music);
+}
+
+// ---------- start menu ----------
+async function openMenu() {
+  mode = 'script';
+  AU.sfx('select');
+  for (;;) {
+    const r = await menu([
+      { label: 'Status', note: `Crowns ${S.crowns}/${WD.CROWNS_NEEDED}. Wins ${S.wins}, losses ${S.losses}.` },
+      { label: 'Items', note: `Owl Feather x${S.items.owl}, Undo Scroll x${S.items.scroll}. Coins ${S.coins}.` },
+      { label: AU.muted ? 'Sound: off' : 'Sound: on', note: 'Music and sound effects.' },
+      { label: 'Save', note: 'Saves in this browser.' },
+      { label: 'Close' }
+    ], { top: true });
+    if (r === 0) await say([`Kit, hero of Pawnbrook. Crown shards: ${S.crowns} of ${WD.CROWNS_NEEDED}.`, `Battles won: ${S.wins}. Lost: ${S.losses}. Coins: ${S.coins}.`,
+      S.crowns < 1 ? 'Next: Thornwick in Bramblewood, east of the meadows.' : S.crowns < 2 ? 'Next: Captain Brine at Brinehaven, north of the meadows.' : S.crowns < 3 ? 'Next: Glacia atop Frostpeak, west of the meadows.' : 'Next: King Vorlund, in the castle beyond Frostpeak.']);
+    else if (r === 1) await say([`Owl Feather x${S.items.owl}: in battle, the owl shows you a strong move.`, `Undo Scroll x${S.items.scroll}: in battle, takes back your last move.`]);
+    else if (r === 2) { AU.setMuted(!AU.muted); continue; }
+    else if (r === 3) { S.x = P.x; S.y = P.y; S.dir = P.dir; save(); AU.sfx('save'); await say('Game saved.'); }
+    else break;
+  }
+  mode = 'walk';
+}
+
+// ---------- rendering ----------
+let lastCam = [0, 0];
+function render() {
+  if (!map) return;
+  const mw = map.rows[0].length * TS, mh = map.rows.length * TS;
+  let camX = P.px + 8 - VWpx / 2, camY = P.py + 8 - VHpx / 2;
+  camX = mw <= VWpx ? (mw - VWpx) / 2 : Math.max(0, Math.min(mw - VWpx, camX));
+  camY = mh <= VHpx ? (mh - VHpx) / 2 : Math.max(0, Math.min(mh - VHpx, camY));
+  camX = Math.round(camX); camY = Math.round(camY);
+  cx.fillStyle = '#000'; cx.fillRect(0, 0, VWpx, VHpx);
+  const x0 = Math.floor(camX / TS), y0 = Math.floor(camY / TS);
+  const wf = (frame >> 5) & 1;
+  for (let y = y0; y <= y0 + Math.ceil(VHpx / TS) + 1; y++) for (let x = x0; x <= x0 + Math.ceil(VWpx / TS) + 1; x++) {
+    const c = tileAt(map, x, y); if (c === undefined) continue;
+    let n = WD.LEGEND[c] && WD.LEGEND[c][0]; if (!n) continue;
+    if (n === 'water' && wf) n = 'water2';
+    cx.drawImage(tileImg(n), x * TS - camX, y * TS - camY);
+  }
+  for (const o of map.objs || []) {
+    let n = o.type === 'chest' ? (S.flags['c:' + o.id] ? 'chest_open' : 'chest') : o.type === 'riddle' ? 'statue' : 'sign';
+    cx.drawImage(objImg(n), o.x * TS - camX, o.y * TS - camY);
+    if (o.type === 'riddle' && !S.flags['r:' + o.id] && (frame >> 4) % 4 === 0) { cx.fillStyle = '#fff6a0'; cx.fillRect(o.x * TS - camX + 12, o.y * TS - camY + 1, 2, 2); }
+  }
+  if (P.path && P.dest && (frame >> 3) & 1) { const [dx, dy] = P.dest; cx.strokeStyle = '#fff'; cx.lineWidth = 1; cx.strokeRect(dx * TS - camX + 2.5, dy * TS - camY + 2.5, 11, 11); }
+  lastCam = [camX, camY];
+  const ents = npcs.filter((n) => !n.hidden).concat([P]).sort((a, b) => a.py - b.py);
+  for (const e of ents) {
+    const walkF = e.moving ? ((e.px + e.py) >> 3) & 1 : 0;
+    cx.fillStyle = 'rgba(0,0,0,.25)'; cx.fillRect(e.px - camX + 3, e.py - camY + 14, 10, 2);
+    cx.drawImage(charImg(e.sprite, e.dir, walkF ? 1 : 0), Math.round(e.px - camX), Math.round(e.py - camY) - 2);
+  }
+  if (bubble) {
+    const n = bubble.n, bx = n.px - camX + 4, by = n.py - camY - 16;
+    cx.fillStyle = '#000'; cx.fillRect(bx - 1, by - 1, 10, 13); cx.fillStyle = '#fff'; cx.fillRect(bx, by, 8, 11);
+    cx.fillStyle = '#e8453c'; cx.fillRect(bx + 3, by + 2, 2, 5); cx.fillRect(bx + 3, by + 8, 2, 2);
+  }
+}
+
+// ---------- main loop ----------
+function loop() {
+  frame++;
+  if (bumpCd > 0) bumpCd--;
+  const due = waiters.filter((w) => frame >= w.end); waiters = waiters.filter((w) => frame < w.end); due.forEach((w) => w.r());
+  if (mode === 'walk') walkUpdate();
+  if (mode === 'walk' || mode === 'script') { npcUpdate(); render(); }
+  if (mode === 'battle') battleAnim();
+  typeTick();
+  pressed.clear();
+  requestAnimationFrame(loop);
+}
+
+// =====================================================================
+// BATTLE
+// =====================================================================
+const bEl = $('#battle'), bc = $('#board'), bx = bc.getContext('2d');
+const BS = 136, SQ = 16, OFF = 4; // canvas: 4px frame + 8*16 squares
+let B = null;
+
+// engine worker
+let worker = null, workerOk = true, reqId = 0; const pend = new Map();
+function getWorker() {
+  if (!workerOk) return null;
+  if (worker) return worker;
+  try {
+    worker = new Worker('src/core.js');
+    worker.onmessage = (e) => { const m = e.data, p = pend.get(m.id); if (!p) return; if (m.type === 'info') { p.info && p.info(m); return; } pend.delete(m.id); if (m.type === 'error') p.rej(new Error(m.message)); else p.res(m); };
+    worker.onerror = () => { workerOk = false; worker = null; for (const [, p] of pend) p.fallback(); pend.clear(); };
+  } catch (e) { workerOk = false; worker = null; }
+  return worker;
+}
+function think(fen, opts, info) {
+  return new Promise((res, rej) => {
+    const sync = () => setTimeout(() => { try { res(ChessEngine.search(fen, Object.assign({}, opts, { timeMs: Math.min(opts.timeMs, 900) }))); } catch (e) { rej(e); } }, 30);
+    const w = getWorker();
+    if (!w) return sync();
+    const id = ++reqId; pend.set(id, { res, rej, info, fallback: sync });
+    w.postMessage({ id, cmd: 'search', fen, opts: Object.assign({}, opts, { stream: !!info }) });
+  });
+}
+function killWorker() { if (worker) { worker.terminate(); worker = null; } for (const [, p] of pend) p.res(null); pend.clear(); }
+
+function layoutBattle() {
+  const W = screen.clientWidth, H = screen.clientHeight, pad = 10;
+  const wide = W / H > 1.05;
+  bEl.classList.toggle('wide', wide); bEl.classList.toggle('tall', !wide);
+  let bs;
+  if (wide) bs = Math.min(H - pad * 2, W * 0.6);
+  else {
+    const other = ['.bt-opp', '.bt-me', '.bt-cmd'].reduce((s, q) => s + bEl.querySelector(q).offsetHeight, 0) + 60 + 30;
+    bs = Math.min(W - pad * 2, H - other);
+  }
+  const k = Math.floor(bs / BS); bs = Math.max(160, k >= 2 && k * BS > bs * 0.85 ? k * BS : Math.floor(bs));
+  bEl.style.setProperty('--bs', bs + 'px');
+}
+function drawPort(canvas, name) { const x = canvas.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, 32, 32); x.drawImage(portImg(name), 0, 0); }
+function log(text, cls) {
+  const el = $('#logLines'), d = document.createElement('div'); d.textContent = text; if (cls) d.className = cls;
+  el.appendChild(d); while (el.children.length > 3) el.firstChild.remove();
+}
+const sqName = (f, r) => 'abcdefgh'[f] + (r + 1);
+function sqXY(sq) { let f = sq.charCodeAt(0) - 97, r = +sq[1] - 1; if (B.flip) { f = 7 - f; r = 7 - r; } return [OFF + f * SQ, OFF + (7 - r) * SQ]; }
+function xySq(px, py) {
+  let f = Math.floor((px - OFF) / SQ), r = 7 - Math.floor((py - OFF) / SQ);
+  if (f < 0 || f > 7 || r < 0 || r > 7) return null;
+  if (B.flip) { f = 7 - f; r = 7 - r; } return sqName(f, r);
+}
+function drawBoard() {
+  if (!B) return;
+  const [L, D, F] = B.theme, g = B.game;
+  bx.imageSmoothingEnabled = false;
+  bx.fillStyle = F; bx.fillRect(0, 0, BS, BS);
+  bx.fillStyle = '#000'; bx.fillRect(OFF - 1, OFF - 1, SQ * 8 + 2, SQ * 8 + 2);
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+    const [x, y] = sqXY(sqName(f, r));
+    bx.fillStyle = (f + r) % 2 ? L : D; bx.fillRect(x, y, SQ, SQ);
+  }
+  const hl = (sq, col) => { const [x, y] = sqXY(sq); bx.fillStyle = col; bx.fillRect(x, y, SQ, SQ); };
+  if (B.last) { hl(B.last.from, 'rgba(255,220,60,.42)'); hl(B.last.to, 'rgba(255,220,60,.55)'); }
+  if (B.sel) hl(B.sel, 'rgba(90,200,255,.55)');
+  if (g.inCheck()) { const k = g.kingSquare(g.turn()); const [x, y] = sqXY(k); bx.fillStyle = 'rgba(232,40,40,.75)'; bx.fillRect(x + 1, y + 1, SQ - 2, SQ - 2); }
+  if (B.hint && (frame >> 4) & 1) for (const s of [B.hint.from, B.hint.to]) { const [x, y] = sqXY(s); bx.strokeStyle = '#3cf0ff'; bx.lineWidth = 2; bx.strokeRect(x + 1, y + 1, SQ - 2, SQ - 2); }
+  const board = g.board();
+  for (let i = 0; i < 64; i++) {
+    const p = board[i]; if (!p) continue;
+    const sq = sqName(i % 8, 7 - (i >> 3));
+    if (B.drag && B.drag.from === sq && B.drag.moved) continue;
+    if (B.anim && B.anim.to === sq) continue;
+    const [x, y] = sqXY(sq); bx.drawImage(pieceImg(p.color + p.type), x, y);
+  }
+  for (const m of B.targets) {
+    const [x, y] = sqXY(m.to);
+    bx.fillStyle = 'rgba(20,30,60,.55)';
+    if (m.flags.capture) { bx.fillRect(x, y, 4, 2); bx.fillRect(x, y, 2, 4); bx.fillRect(x + 12, y, 4, 2); bx.fillRect(x + 14, y, 2, 4); bx.fillRect(x, y + 14, 4, 2); bx.fillRect(x, y + 12, 2, 4); bx.fillRect(x + 12, y + 14, 4, 2); bx.fillRect(x + 14, y + 12, 2, 4); }
+    else bx.fillRect(x + 6, y + 6, 4, 4);
+  }
+  if (B.anim) {
+    const a = B.anim, t = Math.min(1, (performance.now() - a.t0) / a.dur), e = t * (2 - t);
+    const [x0, y0] = sqXY(a.from), [x1, y1] = sqXY(a.to);
+    bx.drawImage(pieceImg(a.piece), Math.round(x0 + (x1 - x0) * e), Math.round(y0 + (y1 - y0) * e));
+    if (t >= 1) { B.anim = null; a.done && a.done(); }
+  }
+  if (B.drag && B.drag.moved) bx.drawImage(pieceImg(B.drag.piece), Math.round(B.drag.x - 8), Math.round(B.drag.y - 10));
+}
+function battleAnim() { if (B && (B.anim || B.hint || B.drag)) drawBoard(); }
+
+function hpFrom(cp) { const s = 1 / (1 + Math.exp(-cp / 380)); return [Math.min(100, 200 * s), Math.min(100, 200 * (1 - s))]; }
+function setHp(me, op) {
+  B.hp = [me, op];
+  const col = (v) => v > 50 ? '#5fd068' : v > 22 ? '#f5c542' : '#e8453c';
+  const a = $('#meHp'), b = $('#oppHp'); a.style.width = me + '%'; a.style.background = col(me); b.style.width = op + '%'; b.style.background = col(op);
+}
+function capsHTML(color) {
+  // pieces of `color` that have been captured
+  const start = { p: 8, n: 2, b: 2, r: 2, q: 1 }, cnt = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+  for (const p of B.game.board()) if (p && p.color === color && cnt[p.type] !== undefined) cnt[p.type]++;
+  let h = '', mat = 0;
+  for (const t of ['q', 'r', 'b', 'n', 'p']) { const k = Math.max(0, start[t] - cnt[t]); mat += k * VAL[t]; for (let i = 0; i < k; i++) h += `<img alt="" src="${imgURL(pieceImg(color + t), 'pc' + color + t)}">`; }
+  return [h, mat];
+}
+function updCaps() {
+  const me = B.pc, op = me === 'w' ? 'b' : 'w';
+  const [hm, mm] = capsHTML(op), [ho, mo] = capsHTML(me);
+  $('#meCaps').innerHTML = hm + (mm > mo ? `<span>+${mm - mo}</span>` : '');
+  $('#oppCaps').innerHTML = ho + (mo > mm ? `<span>+${mo - mm}</span>` : '');
+  const h = B.game.history(); let s = '';
+  h.forEach((m, i) => { const ply = B.startPly + i; if (ply % 2 === 0) s += `${(ply >> 1) + 1}. `; else if (i === 0) s += `${(ply >> 1) + 1}... `; s += m.san + ' '; });
+  const mv = $('#moves'); mv.textContent = s.trim(); mv.scrollLeft = mv.scrollWidth;
+  $('#cHint').textContent = `Owl x${S.items.owl}`; $('#cUndo').textContent = `Undo x${S.items.scroll}`;
+  $('#cRes').textContent = B.puzzle ? 'Leave' : 'Resign';
+  const myTurn = B.game.turn() === B.pc && !B.busy && !B.over;
+  $('#cHint').disabled = !myTurn || S.items.owl < 1;
+  $('#cUndo').disabled = !myTurn || S.items.scroll < 1 || B.puzzle || B.game.history().length < (B.pc === 'w' ? 2 : 2);
+  $('#cRes').disabled = B.over;
+}
+const pick = (a) => a[Math.random() * a.length | 0];
+
+function battle(def, music) {
+  return new Promise(async (resolve) => {
+    mode = 'battle';
+    const pz = def.puzzle;
+    const game = new Chess(pz ? pz.fen : undefined);
+    const pc = pz ? game.turn() : (def.color || 'w');
+    B = { def, game, pc, flip: pc === 'b', sel: null, targets: [], last: null, hint: null, drag: null, anim: null, busy: false, over: false,
+      theme: WD.THEMES[pz ? 'riddle' : map.theme] || WD.THEMES.village, puzzle: pz, pzI: 0, resolve, startPly: game.turn() === 'w' ? 0 : 1, hp: [100, 100] };
+    // transition: flash
+    AU.sfx('encounter');
+    for (let i = 0; i < 3; i++) { await fade(true, true); await fade(false); }
+    AU.music(pz ? 'woods' : music);
+    $('#oppName').textContent = def.name; $('#oppTitle').textContent = def.title || '';
+    $('#meTitle').textContent = pz ? 'Puzzle solver' : `Playing ${pc === 'w' ? 'white' : 'black'}`;
+    drawPort($('#oppPort'), def.portrait); drawPort($('#mePort'), 'hero');
+    $('#logLines').innerHTML = ''; $('#banner').classList.add('hide'); $('#promo').classList.add('hide');
+    bEl.classList.remove('hide'); $('#hud').classList.add('hide'); $('#menuBtn').classList.add('hide');
+    layoutBattle(); requestAnimationFrame(layoutBattle);
+    setHp(100, 100); updCaps(); drawBoard();
+    if (pz) log(`${pc === 'w' ? 'White' : 'Black'} to move. ${pz.theme}.`, 'g');
+    else log(`${def.name} wants to play! ${pc === 'w' ? 'You have white.' : `${def.name} has white.`}`, 'g');
+    if (game.turn() !== pc) engineTurn();
+  });
+}
+async function endBattle(result, reason) {
+  B.over = true; B.busy = true; B.targets = []; B.sel = null; B.hint = null; updCaps(); drawBoard();
+  AU.music(result === 'win' ? 'victory' : result === 'lose' ? 'defeat' : null);
+  if (result !== 'win' && result !== 'lose') AU.sfx('select');
+  if (result === 'win') setHp(B.hp[0], 0); else if (result === 'lose') setHp(0, B.hp[1]);
+  const bn = $('#banner');
+  bn.innerHTML = `<b>${result === 'win' ? (B.puzzle ? 'Solved!' : 'Victory!') : result === 'lose' ? (B.puzzle ? 'Left' : 'Defeat') : 'Draw'}</b><span></span><button class="btn">Continue</button>`;
+  bn.querySelector('span').textContent = reason;
+  bn.classList.remove('hide');
+  await new Promise((r) => {
+    const go = () => { pressHook = null; r(); };
+    bn.querySelector('button').onclick = go;
+    setTimeout(() => { pressHook = (k) => { if (k === 'a' || k === 'b' || k === 'start') go(); }; }, 500);
+  });
+  killWorker();
+  await fade(true);
+  bEl.classList.add('hide'); mode = 'script'; updHud(); render();
+  const res = B.resolve; B = null;
+  await fade(false);
+  res(result);
+}
+function checkOver() {
+  const st = B.game.status();
+  if (!st.over) return false;
+  if (st.winner) endBattle(st.winner === B.pc ? 'win' : 'lose', st.winner === B.pc ? `Checkmate! ${B.def.name} is defeated.` : 'Checkmate. Your king has fallen.');
+  else endBattle('draw', `Draw by ${st.reason}.`);
+  return true;
+}
+function afterMoveFx(m, byMe) {
+  AU.sfx(m.flags.check ? 'check' : m.flags.castle ? 'castle' : m.promotion ? 'promote' : m.flags.capture ? 'capture' : 'move');
+  B.last = m; updCaps();
+  if (B.puzzle) return;
+  const t = B.def, q = t.quips || {};
+  if (m.captured && VAL[m.captured] >= 3) {
+    if (byMe) { if (Math.random() < .7) log(`${t.name}: ${pick(q.hurt || ['Oof!', 'Hey, I needed that!', 'Lucky shot.', 'Hmph.'])}`, 'o'); }
+    else if (Math.random() < .7) log(`${t.name}: ${pick(q.good || ['Got it!', 'Thank you very much.', 'Mine now!'])}`, 'o');
+  } else if (!byMe && m.flags.check && Math.random() < .6) log(`${t.name}: Check!`, 'o');
+}
+
+function legalFrom(sq) { return B.game.movesFrom(sq); }
+function select(sq) { B.sel = sq; B.targets = sq ? legalFrom(sq) : []; drawBoard(); }
+function myTurn() { return B && !B.over && !B.busy && !B.anim && B.game.turn() === B.pc; }
+function canvasPt(e) { const r = bc.getBoundingClientRect(); return [(e.clientX - r.left) * BS / r.width, (e.clientY - r.top) * BS / r.height]; }
+bc.addEventListener('pointerdown', (e) => {
+  if (!myTurn()) return;
+  e.preventDefault(); AU.unlock();
+  const [x, y] = canvasPt(e), sq = xySq(x, y); if (!sq) return;
+  if (B.sel && B.targets.some((m) => m.to === sq)) { tryMove(B.sel, sq); return; }
+  const p = B.game.get(sq);
+  if (p && p.color === B.pc) {
+    select(sq); B.drag = { from: sq, piece: p.color + p.type, x, y, sx: x, sy: y, moved: false };
+    try { bc.setPointerCapture(e.pointerId); } catch (_) {}
+  } else select(null);
+});
+bc.addEventListener('pointermove', (e) => {
+  if (!B || !B.drag) return;
+  const [x, y] = canvasPt(e); B.drag.x = x; B.drag.y = y;
+  if (Math.hypot(x - B.drag.sx, y - B.drag.sy) > 3) B.drag.moved = true;
+  drawBoard();
+});
+const endDrag = (e) => {
+  if (!B || !B.drag) return;
+  const d = B.drag; B.drag = null;
+  if (d.moved) { const [x, y] = canvasPt(e), sq = xySq(x, y); if (sq && sq !== d.from && B.targets.some((m) => m.to === sq)) { tryMove(d.from, sq, true); return; } }
+  drawBoard();
+};
+bc.addEventListener('pointerup', endDrag); bc.addEventListener('pointercancel', endDrag);
+
+function choosePromo(color) {
+  return new Promise((res) => {
+    const el = $('#promo'); el.innerHTML = '';
+    for (const t of ['q', 'r', 'b', 'n']) {
+      const b = document.createElement('button'); b.setAttribute('aria-label', { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }[t]);
+      b.innerHTML = `<img alt="" src="${imgURL(pieceImg(color + t), 'pc' + color + t)}">`;
+      b.onclick = () => { el.classList.add('hide'); res(t); }; el.appendChild(b);
+    }
+    el.classList.remove('hide');
+  });
+}
+async function tryMove(from, to, dropped) {
+  const cand = B.targets.filter((m) => m.to === to);
+  if (!cand.length) return;
+  let promo;
+  if (cand.some((m) => m.promotion)) { B.busy = true; promo = await choosePromo(B.pc); B.busy = false; }
+  B.sel = null; B.targets = []; B.hint = null;
+  const m = B.game.move({ from, to, promotion: promo });
+  if (!m) { AU.sfx('illegal'); drawBoard(); return; }
+  if (!dropped) { B.anim = { from, to, piece: m.color + (m.promotion || m.piece), t0: performance.now(), dur: 120 }; }
+  afterMoveFx(m, true); drawBoard();
+  if (B.puzzle) { puzzleCheck(m); return; }
+  if (checkOver()) return;
+  engineTurn();
+}
+async function engineTurn() {
+  B.busy = true; updCaps();
+  const t = B.def, g = B.game, t0 = performance.now();
+  const think$ = $('#oppTitle'); const keep = t.title; think$.textContent = 'Thinking...';
+  let r = null;
+  try {
+    r = await think(g.fen(), { timeMs: t.time || 500, skill: t.skill == null ? 20 : t.skill, history: g.history().map((m) => m.fenBefore) });
+  } catch (e) { console.error(e); }
+  if (!B || B.over) return;
+  const wait = 450 - (performance.now() - t0); if (wait > 0) await new Promise((x) => setTimeout(x, wait));
+  if (!B || B.over) return;
+  think$.textContent = keep;
+  let m = null;
+  if (r && r.best) m = g.move(r.best);
+  if (!m) { const ms = g.moves(); if (!ms.length) { B.busy = false; checkOver(); return; } m = g.move(ms[Math.random() * ms.length | 0]); }
+  B.anim = { from: m.from, to: m.to, piece: m.color + (m.promotion || m.piece), t0: performance.now(), dur: 180 };
+  if (r) {
+    let cp = r.mate != null ? (r.mate > 0 ? -3000 : 3000) : -r.score;
+    // score was from engine's side before its move: positive = good for engine
+    setHp(...hpFrom(cp));
+  }
+  afterMoveFx(m, false);
+  B.busy = false;
+  if (checkOver()) return;
+  updCaps(); drawBoard();
+}
+async function puzzleCheck(m) {
+  const pz = B.puzzle, want = pz.moves[B.pzI];
+  const ok = m.uci === want || (B.game.isCheckmate());
+  if (!ok) {
+    B.busy = true; log('Hmm... the stone does not approve. Try again.', 'o'); AU.sfx('illegal');
+    await new Promise((x) => setTimeout(x, 650)); if (!B) return;
+    B.game.undo(); B.last = null; B.busy = false; updCaps(); drawBoard(); return;
+  }
+  B.pzI++;
+  if (B.pzI >= pz.moves.length || B.game.isCheckmate()) { log('Correct!', 'g'); endBattle('win', `${pz.title} solved.`); return; }
+  log('Good move! Keep going.', 'g');
+  B.busy = true; updCaps();
+  await new Promise((x) => setTimeout(x, 600)); if (!B) return;
+  const r = B.game.move(pz.moves[B.pzI]); B.pzI++;
+  if (r) { B.anim = { from: r.from, to: r.to, piece: r.color + (r.promotion || r.piece), t0: performance.now(), dur: 180 }; afterMoveFx(r, false); }
+  B.busy = false; updCaps(); drawBoard();
+}
+$('#cHint').onclick = async () => {
+  if (!myTurn() || S.items.owl < 1) return;
+  S.items.owl--; AU.sfx('item');
+  if (B.puzzle) { const u = B.puzzle.moves[B.pzI]; B.hint = { from: u.slice(0, 2), to: u.slice(2, 4) }; log('The owl hoots at the glowing squares.', 'g'); updCaps(); return; }
+  B.busy = true; updCaps(); log('The owl is thinking...', 'g');
+  let r = null; try { r = await think(B.game.fen(), { timeMs: 900, skill: 20, history: B.game.history().map((m) => m.fenBefore) }); } catch (e) {}
+  if (!B || B.over) return;
+  B.busy = false;
+  if (r && r.best) {
+    B.hint = { from: r.best.from, to: r.best.to };
+    log(`The owl suggests ${r.san}.`, 'g');
+    setHp(...hpFrom(r.mate != null ? (r.mate > 0 ? 3000 : -3000) : r.score));
+  }
+  updCaps(); drawBoard();
+};
+$('#cUndo').onclick = () => {
+  if (!myTurn() || S.items.scroll < 1 || B.puzzle) return;
+  const h = B.game.history(); if (h.length < 2) return;
+  B.game.undo(); B.game.undo(); S.items.scroll--; AU.sfx('item');
+  const h2 = B.game.history(); B.last = h2.length ? h2[h2.length - 1] : null;
+  B.sel = null; B.targets = []; B.hint = null; log('The scroll turns back time by one move.', 'g'); updCaps(); drawBoard();
+};
+$('#cRes').onclick = async () => {
+  if (!B || B.over) return;
+  const prev = pressHook;
+  const r = await ask(B.puzzle ? 'Leave the riddle stone?' : 'Really resign this game?', null);
+  pressHook = prev;
+  if (r === 0 && B && !B.over) { killWorker(); endBattle('lose', B.puzzle ? 'You step away from the stone.' : 'You resigned.'); }
+};
+// keyboard in battle: B = deselect, A = nothing
+const battleKeys = (k) => { if (mode === 'battle' && B && !pressHook && k === 'b') { select(null); } };
+
+// =====================================================================
+// ENDING / TITLE / BOOT
+// =====================================================================
+async function ending() {
+  AU.music('title');
+  await say(['The Black King topples. A deep chime rolls across Rankfall...', 'Tick. Tock. Every clock in the kingdom starts again.',
+    'Mom\'s bread finishes baking. Pip claims he helped. Elder Rowan smiles.', 'Kit, hero of Pawnbrook, has restored the crown of Rankfall!']);
+  S.done = 1; save();
+  await say([`Battles won: ${S.wins}. Battles lost: ${S.losses}. Coins: ${S.coins}.`, 'THE END. Thank you for playing Checkmate Quest!', 'You can keep exploring and rematch the riddle stones.']);
+}
+const tscene = $('#tscene'), tx = tscene.getContext('2d');
+function drawTitle() {
+  if (mode !== 'title') return;
+  tx.imageSmoothingEnabled = false;
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 10; x++) { tx.fillStyle = (x + y) % 2 ? '#5a3f74' : '#c9b8d8'; tx.fillRect(x * 16, y * 16, 16, 16); }
+  const g = tx.createLinearGradient(0, 0, 0, 80); g.addColorStop(0, 'rgba(13,11,28,.85)'); g.addColorStop(.5, 'rgba(13,11,28,.1)'); g.addColorStop(1, 'rgba(13,11,28,.6)');
+  tx.fillStyle = g; tx.fillRect(0, 0, 160, 80);
+  const b = Math.sin(performance.now() / 300) > 0 ? 1 : 0;
+  tx.drawImage(portImg('hero'), 18, 30 + b, 32, 32);
+  tx.drawImage(portImg('boss_final'), 110, 30 - b, 32, 32);
+  tx.drawImage(pieceImg('wk'), 56, 46); tx.drawImage(pieceImg('bk'), 88, 46);
+  tx.drawImage(pieceImg('wn'), 66, 20 - b); tx.drawImage(pieceImg('bq'), 78, 20 + b);
+  requestAnimationFrame(drawTitle);
+}
+function startGame(st) {
+  S = Object.assign(fresh(), st || {}); S.items = Object.assign({ owl: 0, scroll: 0 }, S.items); S.flags = S.flags || {};
+  $('#title').classList.add('hide'); mode = 'walk';
+  loadMap(S.map, S.x, S.y, S.dir); render(); screen.focus();
+  if (!st) runScript(async () => { await waitF(20); await say(['Kit! Kit, wake up! Come and talk to me.'], 'Mom'); });
+}
+function showTitle() {
+  mode = 'title'; $('#title').classList.remove('hide'); $('#hud').classList.add('hide'); $('#menuBtn').classList.add('hide');
+  const sv = loadSave(); $('#tCont').disabled = !sv; (sv ? $('#tCont') : $('#tNew')).focus();
+  AU.music('title'); drawTitle();
+}
+const sndLabel = () => { $('#tSnd').textContent = AU.muted ? 'Sound: off' : 'Sound: on'; };
+$('#tSnd').onclick = () => { AU.unlock(); AU.setMuted(!AU.muted); sndLabel(); AU.sfx('select'); };
+sndLabel();
+$('#tCont').onclick = () => { AU.unlock(); const sv = loadSave(); if (sv) startGame(sv); };
+$('#tNew').onclick = async () => {
+  AU.unlock();
+  if (loadSave()) {
+    $('#title').classList.add('hide'); mode = 'script';
+    const r = await ask('Start over? Your saved journey will be erased.', null, ['Start over', 'Keep it']);
+    if (r !== 0) { showTitle(); return; }
+  }
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+  startGame(null);
+};
+// title keyboard
+const titleHook = (k) => {
+  if (mode !== 'title') return;
+  if (k === 'up' || k === 'down') { const b = [...document.querySelectorAll('#title .btn:not([disabled])')]; const i = b.indexOf(document.activeElement); b[(i + (k === 'up' ? -1 : 1) + b.length) % b.length].focus(); AU.sfx('blip'); }
+  if (k === 'a' || k === 'start') { const a = document.activeElement; if (a && a.closest('#title')) a.click(); }
+};
+
+// hot reload state
+try { window.claude?.hot?.snapshot(() => ({ save: S, playing: mode !== 'title' })); } catch (e) {}
+function boot(data) {
+  resize();
+  if (data && data.save && data.playing) startGame(data.save); else showTitle();
+  requestAnimationFrame(loop);
+}
+if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
+}

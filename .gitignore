@@ -1,0 +1,4 @@
+dist/
+checkmate-quest.zip
+node_modules/
+test/*.png

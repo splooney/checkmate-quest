@@ -1,0 +1,449 @@
+/* Checkmate Quest: world data (maps, people, story). Classic script. */
+(function () {
+  // tile char -> [sprite name, solid]
+  const LEGEND = {
+    '.': ['grass', 0], ',': ['grass2', 0], '*': ['flowers', 0], '=': ['path', 0], 's': ['sand', 0],
+    '~': ['water', 1], 'T': ['tree', 1], 'P': ['pine', 1], 'o': ['rock', 1], 'b': ['bush', 1],
+    'f': ['fence', 1], '#': ['wall', 1], 'W': ['wall_top', 1], '_': ['floor', 0], 'c': ['carpet', 0],
+    'x': ['checker', 0], 'R': ['roof', 1], 'B': ['roof_blue', 1], 'h': ['house_wall', 1], 'w': ['window', 1],
+    'D': ['door', 0], 'G': ['castle_door', 0], 'H': ['bridge', 0], 'S': ['sign', 1], 'v': ['stairs', 0],
+    't': ['torch', 1], 'I': ['pillar', 1], 'K': ['throne', 1], 'V': ['cave', 0], 'n': ['snow', 0],
+    'i': ['ice_tree', 1], 'L': ['lava', 1], 'd': ['dark_floor', 0], 'Z': ['statue', 1], ' ': [null, 1]
+  };
+
+  // Board colours per region: [light, dark, frame]
+  const THEMES = {
+    village: ['#ecd9ad', '#a4733f', '#5a3a1c'],
+    woods: ['#dfe6b4', '#5f8a3c', '#2c4a1e'],
+    harbor: ['#e9e2c8', '#3f7fa6', '#1f3e5a'],
+    snow: ['#eef6ff', '#7fa6cf', '#34507a'],
+    castle: ['#c9b8d8', '#5a3f74', '#24152f'],
+    riddle: ['#e6dcc4', '#8a8a7a', '#3b3b33']
+  };
+
+  const room = (rows) => rows;
+
+  // ----- trainers ------------------------------------------------------
+  // skill: engine strength 0..20, time: ms per move, color: the PLAYER's colour
+  const T = (o) => Object.assign({ sight: 0, color: 'w', time: 500, portrait: 'pawn_grunt' }, o);
+
+  const MAPS = {
+    home: {
+      name: "Kit's house", music: 'village', theme: 'village',
+      rows: room([
+        '#t######t#',
+        '#________#',
+        '#_cc_____#',
+        '#_cc_____#',
+        '#________#',
+        '#________#',
+        '####c#####'
+      ]),
+      warps: [{ x: 4, y: 6, to: 'village', tx: 4, ty: 5, dir: 'down' }],
+      npcs: [
+        { id: 'mom', sprite: 'mom', x: 6, y: 2, dir: 'down', name: 'Mom', gift: { owl: 2, scroll: 2, coins: 50 },
+          giftText: ['Kit! You are up at last.', 'The Black King Vorlund has stolen the crown of Rankfall and frozen every clock in the land.',
+            'Folk say only a true checkmate can break his spell. Three shard-keepers guard the way to his castle.',
+            'Take these: two Owl Feathers to show you a good move, two Undo Scrolls to take one back, and 50 coins.',
+            'Elder Rowan waits by the north road. Play him first, he will teach you.'],
+          talk: ['Rest at the inn whenever you need. Your progress is kept there.', 'Be brave, but think before every move!'] }
+      ]
+    },
+
+    village: {
+      name: 'Pawnbrook', music: 'village', theme: 'village',
+      rows: [
+        'TTTTTTTTTTTT=TTTTTTTTTTTTT',
+        'T.,.........=b.........,.T',
+        'T.RRRRR.....==.....BBBBB.T',
+        'T.RRRRR..*..==..*..BBBBB.T',
+        'T.hwDwh.....==.....hwDwh.T',
+        'T...=.......==.......=...T',
+        'T...==================...T',
+        'T.*.........==.........*.T',
+        'T...........==...........T',
+        'T.RRRRR.....==.....~~~~..T',
+        'T.RRRRR.....==....~~~~~~.T',
+        'T.hwDwh.....==....~~~~~~.T',
+        'T...=.......==.....~~~~..T',
+        'T...==========.....*.....T',
+        'T.,.....b...........,....T',
+        'T*.......................T',
+        'TTTTTTTTTTTTTTTTTTTTTTTTTT'
+      ],
+      warps: [
+        { x: 4, y: 4, to: 'home', tx: 4, ty: 5, dir: 'up' },
+        { x: 21, y: 4, to: 'shop', tx: 4, ty: 5, dir: 'up' },
+        { x: 4, y: 11, to: 'inn', tx: 4, ty: 5, dir: 'up' },
+        { x: 12, y: 0, to: 'field', tx: 15, ty: 19, dir: 'up' }
+      ],
+      objs: [
+        { type: 'sign', x: 14, y: 14, text: ['Pawnbrook. North: the Opening Meadows.'] },
+        { type: 'riddle', x: 10, y: 9, id: 'r1', puzzle: 0, reward: 40 }
+      ],
+      npcs: [
+        { id: 'elder', sprite: 'elder', x: 12, y: 1, dir: 'down', name: 'Elder Rowan', after: { x: 11, y: 1 },
+          trainer: T({ name: 'Elder Rowan', title: 'Village elder', portrait: 'elder', skill: 0, time: 300, reward: 20,
+            intro: ['Ah, Kit. Before you leave Pawnbrook, show me you know how the pieces move.',
+              'Drag a piece, or tap it and then tap where it should go. Owl Feathers show a good move; Undo Scrolls take one back.',
+              'Every battle in this land is a game of chess. Your heart bar falls when your position does. Checkmate wins.'],
+            win: ['Splendid! The road north is open to you.', 'Three shard-keepers: Thornwick in the woods east, Captain Brine at the harbor north, Glacia on Frostpeak west.'],
+            lose: ['Do not fret. Even grandmasters lose. Try again.'] }),
+          talk: ['Thornwick lives in Bramblewood to the east. Start there.', 'Riddle stones hold chess puzzles. Solve them for coins.'] },
+        { id: 'pip', sprite: 'kid', x: 16, y: 8, dir: 'left', wander: 1, name: 'Pip',
+          trainer: T({ name: 'Pip', title: 'Village kid', portrait: 'pawn_grunt', skill: 1, time: 300, reward: 25, sight: 3,
+            intro: ['Hey! I just learned chess. Play me!'], win: ['Aww. You are really good.'], lose: ['I won! I WON!'] }),
+          talk: ['One day I will beat the Black King myself.'] },
+        { id: 'farmwife', sprite: 'villager', x: 7, y: 13, dir: 'down', wander: 1, name: 'Bram',
+          talk: ['Since the clocks stopped, my bread never finishes baking.', 'If you are stuck, a knight on the rim is dim. Keep pieces central!'] }
+      ]
+    },
+
+    shop: {
+      name: 'Item shop', music: 'village', theme: 'village',
+      rows: room([
+        '#t######t#',
+        '#________#',
+        '#________#',
+        '#ffff_fff#',
+        '#________#',
+        '#________#',
+        '####c#####'
+      ]),
+      warps: [{ x: 4, y: 6, to: 'village', tx: 21, ty: 5, dir: 'down' }],
+      npcs: [{ id: 'shopkeep', sprite: 'merchant', x: 5, y: 2, dir: 'down', name: 'Marla', shop: true }]
+    },
+
+    inn: {
+      name: 'Pawnbrook inn', music: 'village', theme: 'village',
+      rows: room([
+        '#t######t#',
+        '#________#',
+        '#________#',
+        '#_cccccc_#',
+        '#________#',
+        '#________#',
+        '####c#####'
+      ]),
+      warps: [{ x: 4, y: 6, to: 'village', tx: 4, ty: 12, dir: 'down' }],
+      npcs: [
+        { id: 'innkeep', sprite: 'villager', x: 4, y: 1, dir: 'down', name: 'Innkeeper', heal: true },
+        { id: 'monk1', sprite: 'monk', x: 7, y: 4, dir: 'left', name: 'Brother Sol',
+          talk: ['Develop your knights and bishops early. Castle your king to safety.', 'A piece attacked twice and defended once will fall.'] }
+      ]
+    },
+
+    field: {
+      name: 'Opening Meadows', music: 'field', theme: 'village',
+      rows: [
+        'TTTTTTTTTTTTTTT=TTTTTTTTTTTTTTTT',
+        'T.,....P.....P.=b.P...........,T',
+        'T..ooo.........==.......***....T',
+        'T..o.....,.....==.....,..*.....T',
+        'T......bb......==..............T',
+        'T.....P........==.......P....P.T',
+        'T..............==..............T',
+        '~~~~~~~~~~~~~~~HH~~~~~~~~~~~~~~~',
+        '~~~~~~~~~~~~~~~HH~~~~~~~~~~~~~~~',
+        'T.....P........==.......,.....PT',
+        'T..*...........==..........*...T',
+        'T...ff.ff......==..............T',
+        'T..............=================',
+        'T..............==.......P......T',
+        '=================..............T',
+        'T..............==.....,........T',
+        'T...P..........==........ooo...T',
+        'T.......*......==..............T',
+        'T..bb..........==.......P......T',
+        'T.....,........==..........*...T',
+        'TTTTTTTTTTTTTTT==TTTTTTTTTTTTTTT'
+      ],
+      warps: [
+        { x: 15, y: 20, to: 'village', tx: 12, ty: 1, dir: 'down' },
+        { x: 16, y: 20, to: 'village', tx: 12, ty: 1, dir: 'down' },
+        { x: 15, y: 0, to: 'harbor', tx: 14, ty: 15, dir: 'up' },
+        { x: 31, y: 12, to: 'woods', tx: 1, ty: 10, dir: 'right' },
+        { x: 0, y: 14, to: 'frost', tx: 24, ty: 14, dir: 'left' }
+      ],
+      objs: [
+        { type: 'sign', x: 18, y: 14, text: ['East: Bramblewood.  North: Brinehaven harbor.  West: Frostpeak.'] },
+        { type: 'chest', x: 2, y: 2, id: 'c1', give: { owl: 2 } },
+        { type: 'riddle', x: 27, y: 3, id: 'r2', puzzle: 2, reward: 60 }
+      ],
+      npcs: [
+        { id: 'gate_n', sprite: 'guard', x: 15, y: 1, dir: 'down', name: 'Gate guard', after: { x: 14, y: 1 },
+          gate: { need: 1, block: ['Halt. The harbor road is for shard-bearers only.', 'Come back with a crown shard. Bramblewood lies east.'],
+            pass: ['A crown shard! Go on through, the harbor is north.'] } },
+        { id: 'gate_w', sprite: 'guard', x: 1, y: 14, dir: 'right', name: 'Gate guard', after: { x: 1, y: 13 },
+          gate: { need: 2, block: ['Frostpeak is deadly cold. I let no one through without two crown shards.'],
+            pass: ['Two shards! Wrap up warm. Glacia waits at the summit.'] } },
+        { id: 'hal', sprite: 'farmer', x: 11, y: 4, dir: 'right', name: 'Farmer Hal',
+          trainer: T({ name: 'Farmer Hal', title: 'Turnip grower', skill: 2, reward: 40, sight: 4,
+            intro: ['Oi! Nobody crosses my field without a game.'], win: ['Well, plough me under.'], lose: ['Back to the furrows with you.'] }),
+          talk: ['My pawns march like turnip rows. Straight and slow.'] },
+        { id: 'edda', sprite: 'knight', x: 20, y: 13, dir: 'left', name: 'Squire Edda',
+          trainer: T({ name: 'Squire Edda', title: 'Knight in training', portrait: 'knight', skill: 3, reward: 50, sight: 4,
+            intro: ['En garde! I mean... your move.'], win: ['I must train harder.'], lose: ['Ha! A squire bests the hero!'] }),
+          talk: ['Forks! A knight can attack two pieces at once.'] },
+        { id: 'jory', sprite: 'villager', x: 24, y: 9, dir: 'down', name: 'Wanderer Jory',
+          trainer: T({ name: 'Wanderer Jory', title: 'Travelling player', skill: 4, reward: 60, sight: 3, color: 'b',
+            intro: ['I have played in every tavern from here to the sea. I will take white.'], win: ['A fine game. The woods are just east.'], lose: ['Another tavern tale for me.'] }),
+          talk: ['Thornwick loves bishops. Watch his long diagonals.'] },
+        { id: 'sela', sprite: 'monk', x: 6, y: 17, dir: 'right', name: 'Sister Sela',
+          trainer: T({ name: 'Sister Sela', title: 'Quiet monk', portrait: 'monk', skill: 5, reward: 70,
+            intro: ['Would you like a calm game? Talk is not needed.'], win: ['Peace be with your pieces.'], lose: ['Patience, child.'] }),
+          talk: ['Before each move, ask: what does my opponent want?'] }
+      ]
+    },
+
+    woods: {
+      name: 'Bramblewood', music: 'woods', theme: 'woods',
+      rows: [
+        'PPPPPPPPPPPPPPPPPPPPPPPPPPPPPP',
+        'PPPPPPPPPPPPPPPPPPPPPP.....PPP',
+        'PPPPPPPPPPPPPPPPPPPPP..*,*..PP',
+        'PPP.......,......PPPP.......PP',
+        'PPP.PPPPPPPPPPPP.PPPPP.....PPP',
+        'PPP.P,.......PPP.PPPPPP...PPPP',
+        'PPP.P.PPPPPP.PPP.PPPPPP.P.PPPP',
+        'PP..P.P....P.PPP.......P..PPPP',
+        'PP.PP.P.PP.P.PPPPPPPPP.PP.PPPP',
+        'PP....P.P....PPPP...PP.PP.PPPP',
+        '....PPP.PPPP.PPPP.P....P...PPP',
+        'PP.....,.........P..PP.PPP.PPP',
+        'PPPPPPPPPPPPPPPP.PP.PP.PPP.PPP',
+        'PPPPPPPPPPPPPPPP....*....,..PP',
+        'PPPPPPPPPPPPPPPPPPPPPPPPPPPPPP'
+      ],
+      warps: [{ x: 0, y: 10, to: 'field', tx: 30, ty: 12, dir: 'left' }],
+      objs: [
+        { type: 'sign', x: 2, y: 9, text: ['Bramblewood. Beware the Bramble Bishop.'] },
+        { type: 'chest', x: 5, y: 5, id: 'c2', give: { scroll: 1, coins: 50 } },
+        { type: 'riddle', x: 27, y: 13, id: 'r3', puzzle: 4, reward: 80 }
+      ],
+      npcs: [
+        { id: 'ivy', sprite: 'ranger', x: 12, y: 11, dir: 'left', name: 'Ranger Ivy', after: { x: 12, y: 10 },
+          trainer: T({ name: 'Ranger Ivy', title: 'Woods ranger', portrait: 'ranger', skill: 5, reward: 70, sight: 5,
+            intro: ['Shh. You will scare the owls. Settle it over the board.'], win: ['Quick eyes. Thornwick is further in.'], lose: ['The woods swallow the careless.'] }),
+          talk: ['Owls see every square. That is why their feathers help.'] },
+        { id: 'moss', sprite: 'ranger', x: 25, y: 8, dir: 'down', name: 'Ranger Moss', after: { x: 24, y: 7 },
+          trainer: T({ name: 'Ranger Moss', title: 'Path warden', portrait: 'ranger', skill: 6, reward: 80, sight: 2, color: 'b',
+            intro: ['This path leads to the Bishop. I move first, as the old trees do.'], win: ['Go on, then. Mind his bishops.'], lose: ['Turn back, traveller.'] }),
+          talk: ['Two bishops together slice the board like shears.'] },
+        { id: 'nettle', sprite: 'witch', x: 16, y: 7, dir: 'right', name: 'Witch Nettle',
+          trainer: T({ name: 'Witch Nettle', title: 'Herb witch', portrait: 'witch', skill: 7, reward: 90, sight: 6,
+            intro: ['Ooh, a visitor! Let us see if your pieces are as fresh as my herbs.'], win: ['Bah! My potion was off.'], lose: ['Into the cauldron with your king!'] }),
+          talk: ['A pinned piece cannot truly move. Remember that.'] },
+        { id: 'thornwick', sprite: 'boss_woods', x: 24, y: 2, dir: 'down', name: 'Thornwick', after: { x: 22, y: 2 },
+          trainer: T({ name: 'Thornwick', title: 'The Bramble Bishop', portrait: 'boss_woods', skill: 9, time: 1200, reward: 200, boss: 1,
+            intro: ['Who tramples my brambles?', 'Vorlund gave me a shard of the crown, and roots never let go.', 'Let my bishops tangle you!'],
+            win: ['My roots... they loosen.', 'Take the shard. The harbor guard will let you pass now.'],
+            lose: ['Grow wiser, sapling, and return.'],
+            quips: { hurt: ['My lovely branch!', 'Thorns! That stung.'], good: ['Tangled you!', 'The forest takes its due.'] } }),
+          talk: ['The woods feel lighter without that shard. Go well.'] }
+      ]
+    },
+
+    harbor: {
+      name: 'Brinehaven', music: 'harbor', theme: 'harbor',
+      rows: [
+        '~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+        '~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+        '~~~~~~~~~HHHHHHH~~~~~~~~~~~~',
+        '~~~~~~~~~~~~H~~~~~~~~~~H~~~~',
+        '~~~~~~~~~~~~HH~~~~~~~~~H~~~~',
+        '~~~~~~~~~~~~H~~~~~~~~~~H~~~~',
+        'ssssssssssssssssssssssssssss',
+        'ssssssssssssssssssssssssssss',
+        's.BBBBB..sssss=ssss..BBBBB.s',
+        's.BBBBB..sssss=ssss..BBBBB.s',
+        's.hwDwh..sssss=ssss..hwDwh.s',
+        's...=....sssss=ssss....=...s',
+        's...====================...s',
+        's.,.....,.....=........,...s',
+        'TT.....bb.....=.....bb....TT',
+        'TT..*.........=.........*.TT',
+        'TTTTTTTTTTTTTT=TTTTTTTTTTTTT'
+      ],
+      warps: [
+        { x: 14, y: 16, to: 'field', tx: 15, ty: 1, dir: 'down' },
+        { x: 4, y: 10, to: 'hinn', tx: 4, ty: 5, dir: 'up' },
+        { x: 23, y: 10, to: 'hhouse', tx: 4, ty: 5, dir: 'up' }
+      ],
+      objs: [
+        { type: 'sign', x: 16, y: 13, text: ['Brinehaven. Inn and shop to the west.'] },
+        { type: 'chest', x: 25, y: 13, id: 'c3', give: { coins: 120 } },
+        { type: 'riddle', x: 3, y: 15, id: 'r4', puzzle: 7, reward: 110 }
+      ],
+      npcs: [
+        { id: 'finn', sprite: 'sailor', x: 12, y: 4, dir: 'down', name: 'Sailor Finn', after: { x: 13, y: 4 },
+          trainer: T({ name: 'Sailor Finn', title: 'Deckhand', portrait: 'sailor', skill: 8, reward: 100, sight: 2,
+            intro: ['The Captain is busy. You will have to get past me first!'], win: ['Blow me down! Go on, then.'], lose: ['Overboard with ye!'] }),
+          talk: ['Captain Brine loves his rooks. Open files are his ocean.'] },
+        { id: 'gull', sprite: 'sailor', x: 23, y: 3, dir: 'down', name: 'Sailor Gull',
+          trainer: T({ name: 'Sailor Gull', title: 'Lookout', portrait: 'sailor', skill: 9, reward: 110, sight: 2, color: 'b',
+            intro: ['Land ho! And a challenger! I will take white.'], win: ['Ye sail a fine game.'], lose: ['Spotted yer blunder from the crow\'s nest!'] }),
+          talk: ['From up here I can see Frostpeak to the west.'] },
+        { id: 'mara', sprite: 'witch', x: 6, y: 13, dir: 'right', name: 'Sea-witch Mara',
+          trainer: T({ name: 'Sea-witch Mara', title: 'Tide reader', portrait: 'witch', skill: 10, reward: 120, sight: 8,
+            intro: ['The tides told me you would come. They did not say you would win.'], win: ['The tide turns...'], lose: ['As the sea foretold.'] }),
+          talk: ['Rooks belong on open files and on the seventh rank.'] },
+        { id: 'brine', sprite: 'boss_harbor', x: 12, y: 2, dir: 'down', name: 'Captain Brine', after: { x: 14, y: 2 },
+          trainer: T({ name: 'Captain Brine', title: 'The Rook of the Reef', portrait: 'boss_harbor', skill: 12, time: 1500, reward: 300, boss: 1,
+            intro: ['Har! A landlubber on MY pier?', 'This crown shard be my anchor, and my rooks be my cannons.', 'Prepare to be boarded!'],
+            win: ['Sunk... by a lubber.', 'Take the shard. Frostpeak is west of the meadows. Bring a coat.'],
+            lose: ['Walk the plank, and come back when ye can swim!'],
+            quips: { hurt: ['Me cannon!', 'Arr, a hole in the hull!'], good: ['Broadside!', 'Har har! Fire!'] } }),
+          talk: ['Fair winds, champion. Fair winds.'] }
+      ]
+    },
+
+    hinn: {
+      name: 'Brinehaven inn', music: 'harbor', theme: 'harbor',
+      rows: room([
+        '#t######t#',
+        '#________#',
+        '#________#',
+        '#_cccccc_#',
+        '#________#',
+        '#________#',
+        '####c#####'
+      ]),
+      warps: [{ x: 4, y: 6, to: 'harbor', tx: 4, ty: 11, dir: 'down' }],
+      npcs: [
+        { id: 'innkeep2', sprite: 'mom', x: 3, y: 1, dir: 'down', name: 'Innkeeper', heal: true },
+        { id: 'shop2', sprite: 'merchant', x: 6, y: 1, dir: 'down', name: 'Peddler', shop: true }
+      ]
+    },
+
+    hhouse: {
+      name: 'Net-maker\'s house', music: 'harbor', theme: 'harbor',
+      rows: room([
+        '#t######t#',
+        '#________#',
+        '#_cc_____#',
+        '#_cc_____#',
+        '#________#',
+        '#________#',
+        '####c#####'
+      ]),
+      warps: [{ x: 4, y: 6, to: 'harbor', tx: 23, ty: 11, dir: 'down' }],
+      npcs: [
+        { id: 'netter', sprite: 'villager', x: 6, y: 3, dir: 'left', name: 'Old Net-maker', gift: { scroll: 1 },
+          giftText: ['You are going after the Captain? Take this Undo Scroll. He plays rough.'],
+          talk: ['When you are ahead, trade pieces. When behind, keep them on.'] }
+      ]
+    },
+
+    frost: {
+      name: 'Frostpeak', music: 'snow', theme: 'snow',
+      rows: [
+        'iiiiiiiiiiiiniiiiiiiiiiiii',
+        'iiiiiiiiiinnnnniiiiiiiiiii',
+        'iiiiiiiiiinnnnniiiiiiiiiii',
+        'iiiiiiiiiiiiniiiiiiiiiiiii',
+        'iiinnnnnnnnnnnnnnnnnnnniii',
+        'iiiniiiiiiiiniiiiiiiiniiii',
+        'iiiniiinnnnnnnnniiiiinniii',
+        'iiinnnnniiiiiiiniiiiiniiii',
+        'iiiiiiiiiiiiiiinnnnnnniiii',
+        'iiiiiiiiiiiiiiiniiiiiiiiii',
+        'iiinnnnnnnnnnnnnniiiiiiiii',
+        'iiiniiiiiniiiiiiiiiiiiiiii',
+        'iiinnnnnnnnnnnnnnnnnnnniii',
+        'iiiiiiiiiiiiiiiiiiiiiniiii',
+        'iiiiiiiiiiiiiiiiinnnnnnnnn',
+        'iiiiiiiiiiiiiiiiiiiiiiiiii'
+      ],
+      warps: [
+        { x: 25, y: 14, to: 'field', tx: 1, ty: 14, dir: 'right' },
+        { x: 12, y: 0, to: 'castle', tx: 10, ty: 13, dir: 'up' }
+      ],
+      objs: [
+        { type: 'chest', x: 16, y: 10, id: 'c4', give: { scroll: 2 } },
+        { type: 'riddle', x: 22, y: 12, id: 'r5', puzzle: 10, reward: 150 }
+      ],
+      npcs: [
+        { id: 'ysolde', sprite: 'frost', x: 9, y: 12, dir: 'right', name: 'Ysolde', after: { x: 9, y: 11 },
+          trainer: T({ name: 'Ysolde', title: 'Frost mage', portrait: 'frost', skill: 12, time: 800, reward: 140, sight: 6,
+            intro: ['Your fingers must be numb. Good. Numb fingers blunder.'], win: ['Melted...'], lose: ['Frozen solid.'] }),
+          talk: ['Glacia has not lost a game in a hundred winters.'] },
+        { id: 'kael', sprite: 'frost', x: 21, y: 6, dir: 'down', name: 'Kael', after: { x: 22, y: 6 },
+          trainer: T({ name: 'Kael', title: 'Ice sentinel', portrait: 'frost', skill: 13, time: 900, reward: 150, sight: 1, color: 'b',
+            intro: ['None pass the sentinel. I open with white, as ice opens the year.'], win: ['The ice cracks.'], lose: ['Shatter.'] }),
+          talk: ['There is another path around, if you are clever.'] },
+        { id: 'bertram', sprite: 'knight', x: 12, y: 4, dir: 'down', name: 'Sir Bertram', after: { x: 12, y: 5 },
+          trainer: T({ name: 'Sir Bertram', title: 'Fallen knight', portrait: 'knight', skill: 14, time: 1000, reward: 170, color: 'b',
+            intro: ['I once marched against Vorlund. I lost, and now I guard his ice queen.', 'Show me you can do what I could not.'],
+            win: ['Perhaps... you are the one. Go.'], lose: ['Not yet, young one.'] }),
+          talk: ['Free us all, hero.'] },
+        { id: 'glacia', sprite: 'boss_peak', x: 12, y: 1, dir: 'down', name: 'Glacia', after: { x: 10, y: 1 },
+          trainer: T({ name: 'Glacia', title: 'The Frozen Queen', portrait: 'boss_peak', skill: 15, time: 2000, reward: 400, boss: 1,
+            intro: ['How tiresome. Another warm-blooded climber.', 'My queen strikes from any distance, as the cold does.', 'Kneel, or freeze.'],
+            win: ['Impossible... I feel... warm.', 'The last shard is yours. The castle lies beyond the summit, north.'],
+            lose: ['Another statue for my garden.'],
+            quips: { hurt: ['You chipped my ice!', 'Insolent!'], good: ['Freeze.', 'Winter always wins.'] } }),
+          talk: ['Go. End his reign. Spring has waited long enough.'] }
+      ]
+    },
+
+    castle: {
+      name: 'Castle Vorlund', music: 'castle', theme: 'castle',
+      rows: [
+        'WWWWWWWWWWWWWWWWWWWWW',
+        '#t####t###K###t####t#',
+        '#dddddddcccccddddddd#',
+        '#dIdddddcccccdddddId#',
+        '#dddddddcccccddddddd#',
+        '#dIddLLdcccccdLLddId#',
+        '#ddddLLdcccccdLLdddd#',
+        '#dIdddddcccccdddddId#',
+        '##########c##########',
+        '#dddddddddcddddddddd#',
+        '#dLLLLdddddddddLLLLd#',
+        '#dLLLLdxxxxxxxdLLLLd#',
+        '#ddddddxxxxxxxdddddd#',
+        '#dddddddddcddddddddd#',
+        '##########c##########'
+      ],
+      warps: [{ x: 10, y: 14, to: 'frost', tx: 12, ty: 1, dir: 'down' }],
+      objs: [
+        { type: 'chest', x: 2, y: 9, id: 'c5', give: { owl: 3 } },
+        { type: 'riddle', x: 18, y: 9, id: 'r6', puzzle: 13, reward: 250 }
+      ],
+      npcs: [
+        { id: 'holt', sprite: 'guard', x: 10, y: 12, dir: 'down', name: 'Guard Holt',
+          trainer: T({ name: 'Guard Holt', title: 'Castle guard', portrait: 'knight', skill: 15, time: 1000, reward: 180, sight: 1,
+            intro: ['Intruder! To the board!'], win: ['Alarm... alarm...'], lose: ['Out you go!'] }),
+          talk: ['The King is not to be disturbed.'] },
+        { id: 'vane', sprite: 'guard', x: 10, y: 8, dir: 'down', name: 'Guard Vane', after: { x: 9, y: 9 },
+          trainer: T({ name: 'Guard Vane', title: 'Gatekeeper', portrait: 'knight', skill: 16, time: 1200, reward: 200, sight: 4, color: 'b',
+            intro: ['You beat Holt? He is a pawn. I am the gate.'], win: ['The gate... is open.'], lose: ['Shut.'] }),
+          talk: ['...'] },
+        { id: 'morwen', sprite: 'witch', x: 6, y: 3, dir: 'right', name: 'Morwen',
+          trainer: T({ name: 'Morwen', title: 'Court sorceress', portrait: 'witch', skill: 17, time: 1500, reward: 250, sight: 3,
+            intro: ['The King foresaw you. I am his last warning.'], win: ['Then go, and see what he becomes.'], lose: ['As foreseen.'] }),
+          talk: ['His Majesty never resigns.'] },
+        { id: 'vorlund', sprite: 'boss_final', x: 10, y: 2, dir: 'down', name: 'King Vorlund',
+          trainer: T({ name: 'King Vorlund', title: 'The Black King', portrait: 'boss_final', skill: 20, time: 2500, reward: 1000, boss: 1, final: 1,
+            intro: ['So. The pawn has crossed the board.', 'I stopped the clocks so that no one could ever run out of time to lose to me.',
+              'Three shards, three fools. Now face the whole crown.'],
+            win: ['No... the clocks... they are ticking again...'],
+            lose: ['Kneel. Every piece in Rankfall kneels.'],
+            quips: { hurt: ['A mere setback.', 'You dare?'], good: ['Your position crumbles.', 'Inevitable.'] } }),
+          talk: [] }
+      ]
+    }
+  };
+
+  const SHOP = [
+    { key: 'owl', name: 'Owl Feather', price: 30, desc: 'Shows a strong move in battle.' },
+    { key: 'scroll', name: 'Undo Scroll', price: 40, desc: 'Takes back your last move.' }
+  ];
+
+  const START = { map: 'home', x: 4, y: 4, dir: 'up' };
+  const CROWNS_NEEDED = 3;
+
+  globalThis.WORLD = { LEGEND, THEMES, MAPS, SHOP, START, CROWNS_NEEDED };
+  if (typeof module !== 'undefined') module.exports = globalThis.WORLD;
+})();
