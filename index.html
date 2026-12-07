@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Checkmate Quest</title>
+<meta name="description" content="An 8-bit adventure where every battle is a game of chess.">
+<meta name="theme-color" content="#14121f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Checkmate Quest">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/press-start-2p.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:'Press Start 2P';src:url(fonts/press-start-2p.woff2) format('woff2');font-display:swap}
+/* VOICE occasion: a cartridge-era console RPG, cheerful and a little ominous
+   IDEA the TV screen of an 8-bit adventure in a chunky console housing; battles are chess duels
+   PICTURE the pixel overworld itself, filling the screen; battles show a big pixel chessboard
+   COLOUR night navy housing #14121f, window blue #1b2a6b with white double borders, gold #f5c542, heart red #e8453c
+   TYPE Press Start 2P everywhere, like the cartridge font
+   LAYOUT screen fills the page; tap anywhere to walk there; battle = board left + panel right, stacked on portrait */
+:root{color-scheme:dark;--bg:#14121f;--win:#1b2a6b;--win2:#0f1a4a;--ink:#f4f1e6;--gold:#f5c542;--red:#e8453c;--grn:#5fd068;--u:2px}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hidden;font-family:'Press Start 2P',ui-monospace,monospace;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+#screen{position:relative;flex:1;overflow:hidden;background:#000;outline:none}
+#scr{position:absolute;image-rendering:pixelated;image-rendering:crisp-edges}
+.box{background:linear-gradient(var(--win),var(--win2));border:calc(var(--u)*1) solid #fff;box-shadow:0 0 0 calc(var(--u)*1) #000,inset 0 0 0 calc(var(--u)*1) #000,inset 0 0 0 calc(var(--u)*2) #9aa6e0;border-radius:calc(var(--u)*3);padding:calc(var(--u)*6) calc(var(--u)*7)}
+.hide{display:none!important}
+#dlg{position:absolute;left:calc(var(--u)*6);right:calc(var(--u)*6);bottom:calc(var(--u)*6);z-index:40;font-size:calc(var(--u)*7);line-height:1.8;min-height:calc(var(--u)*50);max-width:calc(var(--u)*360);margin:0 auto}
+#dlgName{position:absolute;top:calc(var(--u)*-12);left:calc(var(--u)*8);font-size:calc(var(--u)*6);padding:calc(var(--u)*3) calc(var(--u)*5);color:var(--gold)}
+#dlgMore{position:absolute;right:calc(var(--u)*8);bottom:calc(var(--u)*4);animation:bob .6s steps(2) infinite}
+@keyframes bob{50%{transform:translateY(calc(var(--u)*2))}}
+#menu{position:absolute;right:calc(var(--u)*6);z-index:45;font-size:calc(var(--u)*7);line-height:1;min-width:calc(var(--u)*110)}
+#menu .it{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:calc(var(--u)*4) 0 calc(var(--u)*4) calc(var(--u)*12);position:relative;cursor:pointer;white-space:nowrap;min-height:28px}
+#menu .it.on::before{content:'';position:absolute;left:0;top:50%;width:0;height:0;border:calc(var(--u)*3.5) solid transparent;border-left:calc(var(--u)*5) solid #fff;transform:translateY(-50%)}
+#menu .it[disabled]{opacity:.45}
+#menu .note{font-size:calc(var(--u)*5);color:#b9c1ea;line-height:1.6;margin-top:calc(var(--u)*3);max-width:calc(var(--u)*150);white-space:normal}
+#hud{position:absolute;top:calc(var(--u)*5);right:calc(var(--u)*5);z-index:20;font-size:calc(var(--u)*6);display:flex;gap:calc(var(--u)*8);align-items:center;padding:calc(var(--u)*4) calc(var(--u)*6)}
+#hudElo{white-space:pre}
+#hud img{width:calc(var(--u)*8);height:calc(var(--u)*8);image-rendering:pixelated;vertical-align:middle;margin-right:calc(var(--u)*2)}
+#area{position:absolute;top:calc(var(--u)*5);left:50%;transform:translateX(-50%);white-space:nowrap;z-index:20;font-size:calc(var(--u)*7);transition:opacity .6s}
+#menuBtn{position:absolute;top:calc(var(--u)*5);left:calc(var(--u)*5);z-index:20;font-size:calc(var(--u)*6);padding:calc(var(--u)*4) calc(var(--u)*6);min-height:40px}
+#scr{cursor:pointer}
+#fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:60;transition:opacity .25s}
+#fade.white{background:#fff}
+/* title */
+#title{position:absolute;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--u)*10);background:radial-gradient(circle at 50% 35%,#2b2470,#0d0b1c 70%);text-align:center;padding:16px}
+#title h1{margin:0;font-size:clamp(20px,calc(var(--u)*20),64px);line-height:1.25;color:var(--gold);text-shadow:calc(var(--u)*2) calc(var(--u)*2) 0 #7a3b0c,calc(var(--u)*4) calc(var(--u)*4) 0 #000;font-weight:400}
+#title p{margin:0;font-size:calc(var(--u)*6);color:#c8c3ff;line-height:1.8}
+#tscene{width:min(90%,calc(var(--u)*220));aspect-ratio:2/1;image-rendering:pixelated}
+#title .blink{animation:blink 1s steps(2) infinite;font-size:calc(var(--u)*7)}
+@keyframes blink{50%{opacity:0}}
+#title .tmenu{display:flex;flex-direction:column;gap:calc(var(--u)*4)}
+.btn{font:inherit;color:var(--ink);background:var(--win);border:calc(var(--u)*1) solid #fff;box-shadow:0 0 0 calc(var(--u)*1) #000;border-radius:calc(var(--u)*3);padding:calc(var(--u)*5) calc(var(--u)*8);font-size:calc(var(--u)*7);cursor:pointer;min-height:40px}
+.btn:hover,.btn:focus-visible{background:#2c40a0;outline:none}
+.btn:active{transform:translateY(1px)}
+.btn[disabled]{opacity:.4;cursor:default}
+#title .small{font-size:calc(var(--u)*5);color:#8f89c9}
+/* battle */
+#battle{position:absolute;inset:0;z-index:30;background:#0d0b1c;display:grid;gap:calc(var(--u)*5);padding:calc(var(--u)*5);--bs:300px}
+#battle.wide{grid-template-columns:var(--bs) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"board opp" "board me" "board log" "board cmd";align-content:center;justify-content:center}
+#battle.tall{grid-template-columns:minmax(0,1fr);grid-template-rows:auto var(--bs) auto minmax(0,1fr) auto;grid-template-areas:"opp" "board" "me" "log" "cmd";justify-items:center}
+#battle.wide{grid-template-columns:var(--bs) minmax(0,calc(var(--u)*170))}
+.bt-board{grid-area:board;position:relative;width:var(--bs);height:var(--bs)}
+#board{width:100%;height:100%;image-rendering:pixelated;touch-action:none;display:block;cursor:pointer}
+.bt-opp{grid-area:opp}.bt-me{grid-area:me}.bt-log{grid-area:log}.bt-cmd{grid-area:cmd}
+#battle.tall>*:not(.bt-board){width:min(100%,calc(var(--bs) + 40px))}
+.pl{display:flex;gap:calc(var(--u)*6);align-items:center;padding:calc(var(--u)*4) calc(var(--u)*6)}
+.pl canvas{width:calc(var(--u)*32);height:calc(var(--u)*32);image-rendering:pixelated;flex:none;background:#0a1238;border:calc(var(--u)*1) solid #9aa6e0}
+.pl .nm{font-size:calc(var(--u)*6.5);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .tt{font-size:calc(var(--u)*5);color:#b9c1ea;margin-top:calc(var(--u)*3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .info{flex:1}
+.hp{display:flex;align-items:center;gap:calc(var(--u)*3);margin-top:calc(var(--u)*4);font-size:calc(var(--u)*5);color:var(--gold)}
+.hp b{flex:1;height:calc(var(--u)*5);background:#2a1d1d;border:calc(var(--u)*1) solid #000;position:relative;display:block;border-radius:2px;overflow:hidden}
+.hp i{position:absolute;left:0;top:0;bottom:0;background:var(--grn);transition:width .6s,background .6s;display:block}
+.caps{display:flex;flex-wrap:wrap;margin-top:calc(var(--u)*3);min-height:calc(var(--u)*10);align-items:center;font-size:calc(var(--u)*5);color:#b9c1ea}
+.caps img{width:calc(var(--u)*10);height:calc(var(--u)*10);image-rendering:pixelated;margin-right:calc(var(--u)*-2)}
+.caps span{margin-left:calc(var(--u)*4)}
+.bt-log{font-size:calc(var(--u)*5.5);line-height:1.9;overflow:hidden;min-height:calc(var(--u)*30);display:flex;flex-direction:column;justify-content:flex-end}
+.bt-log div{color:#dfe3ff}.bt-log div.o{color:#ffb4a8}.bt-log div.g{color:var(--gold)}
+#moves{font-size:calc(var(--u)*5);color:#9aa6e0;white-space:nowrap;overflow:hidden;margin-top:calc(var(--u)*2);line-height:1.6}
+.bt-cmd{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(var(--u)*4)}
+.bt-cmd .btn.on{background:#7a2a6a}
+.bt-me{position:relative}
+.pl canvas.joey{position:absolute;right:calc(var(--u)*5);top:calc(var(--u)*3);width:calc(var(--u)*22);height:calc(var(--u)*22);background:none;border:0}
+.bt-me .nm,.bt-me .tt{padding-right:calc(var(--u)*22)}
+.bt-cmd .btn{font-size:calc(var(--u)*4.6);padding:calc(var(--u)*4) 1px;white-space:nowrap;overflow:hidden}
+#promo{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0008;z-index:5;gap:6%}
+#promo button{width:20%;aspect-ratio:1;background:var(--win);border:2px solid #fff;border-radius:6px;cursor:pointer;padding:4%}
+#promo img{width:100%;height:100%;image-rendering:pixelated}
+#banner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--u)*8);background:#000a;z-index:6;text-align:center}
+#banner b{font-weight:400;font-size:calc(var(--u)*16);color:var(--gold);text-shadow:calc(var(--u)*2) calc(var(--u)*2) 0 #000}
+#banner span{font-size:calc(var(--u)*6);line-height:1.8;padding:0 10px}
+#think{position:absolute;left:50%;top:calc(var(--u)*-1);transform:translate(-50%,-100%);font-size:calc(var(--u)*5);color:#b9c1ea;white-space:nowrap}
+#keys{flex:none;text-align:center;font-size:8px;color:#7d78b0;padding:7px 8px 8px;line-height:1.6}
+@media (prefers-reduced-motion:reduce){#dlgMore,#title .blink{animation:none}.hp i{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="screen" tabindex="0" aria-label="Game screen">
+    <canvas id="scr"></canvas>
+    <div id="area" class="box hide"></div>
+    <button id="menuBtn" class="btn hide" aria-label="Open menu">Menu</button>
+    <div id="hud" class="box hide"><span id="hudElo"></span><span id="hudCrown"></span><span id="hudCoin"></span></div>
+
+    <div id="battle" class="hide wide">
+      <div class="bt-opp box pl"><canvas id="oppPort" width="32" height="32"></canvas><div class="info"><div class="nm" id="oppName"></div><div class="tt" id="oppTitle"></div><div class="hp">HP<b><i id="oppHp"></i></b></div><div class="caps" id="oppCaps"></div></div></div>
+      <div class="bt-board"><canvas id="board" width="136" height="136"></canvas><div id="promo" class="hide"></div><div id="banner" class="hide"></div></div>
+      <div class="bt-me box pl"><canvas id="mePort" width="32" height="32"></canvas><div class="info"><div class="nm" id="meName">Kit</div><div class="tt" id="meTitle">Hero of Pawnbrook</div><div class="hp">HP<b><i id="meHp"></i></b></div><div class="caps" id="meCaps"></div></div><canvas id="joeyPort" class="joey" width="32" height="32" aria-label="Joey"></canvas></div>
+      <div class="bt-log box"><div id="logLines"></div><div id="moves"></div></div>
+      <div class="bt-cmd"><button class="btn" id="cHint">Owl 0</button><button class="btn" id="cUndo">Undo 0</button><button class="btn" id="cJoey">Joey</button><button class="btn" id="cRes">Resign</button></div>
+    </div>
+
+    <div id="dlg" class="box hide"><div id="dlgName" class="box hide"></div><div id="dlgText"></div><div id="dlgMore" class="hide">&#9660;</div></div>
+    <div id="menu" class="box hide"></div>
+    <div id="fade"></div>
+
+    <div id="title">
+      <h1>Checkmate<br>Quest</h1>
+      <canvas id="tscene" width="160" height="80"></canvas>
+      <p>Every duel in Rankfall is a game of chess.</p>
+      <div class="tmenu"><button class="btn" id="tCont">Continue</button><button class="btn" id="tNew">New game</button><button class="btn" id="tSnd">Sound: on</button></div>
+      <p class="small">Pixel pieces, music and engine are all original. Progress saves in this browser.</p>
+    </div>
+  </div>
+  <div id="keys">Tap or click where to walk &middot; Tap people, signs and chests to use them &middot; Tap to continue text &middot; Keyboard works too</div>
+</div>
+<script src="src/sprites.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/core.js"></script>
+<script src="src/puzzles.js"></script>
+<script src="src/newbie.js"></script>
+<script src="src/world.js"></script>
+<script src="src/game.js"></script>
+<script>
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
+</body>
+</html>
