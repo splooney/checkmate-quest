@@ -6,12 +6,14 @@
  *   AUDIO.unlock()          call from a user gesture; creates/resumes the AudioContext.
  *   AUDIO.music(name|null)  start looping track (crossfades the previous one); same name = no-op; null = stop.
  *   AUDIO.sfx(name)         one-shot sound effect.
- *   AUDIO.setMuted(bool) / AUDIO.muted   (persisted in localStorage 'cq-muted')
+ *   AUDIO.setMuted(bool) / AUDIO.muted   master mute (persisted in localStorage 'cq-muted')
+ *   AUDIO.setMusicMuted(bool) / AUDIO.musicMuted   music-only mute, SFX still play ('cq-music-muted')
  *   AUDIO.setVolume(0..1)
  *
  * Voices emulate an NES-style APU: two pulse channels (12.5/25/50% duty), a triangle bass
  * and a noise channel (LFSR long/short mode). Notes are scheduled ahead of time against
- * AudioContext.currentTime by a small lookahead scheduler.
+ * AudioContext.currentTime by a small lookahead scheduler. Looping songs are 90-150 s long, built
+ * from sections, and every pass is re-arranged with seeded variation so repeats are never identical.
  *
  * All melodies are original compositions written for this game.
  */
@@ -81,154 +83,509 @@
   }
 
   // ---------------------------------------------------------------- compositions
-  // Steps are 16th notes (spb=4) except 'harbor' which uses 8th-note steps in 6/8 (spb=3, bpm = dotted quarter).
+  // Looping tracks are songs built from sections (I intro, A theme, B second theme, B2 variation of B,
+  // C bridge, D quiet breakdown, A2 theme reprise, R soft rest). A and B are hand-written; B2 and C are
+  // generated once at load (seeded per track) from the track's own rhythms and harmony, so they are fixed,
+  // original material. Every pass through the song is then re-arranged with seeded randomness: drum
+  // grooves and fills, bass and arpeggio figures, pulse duty, ornaments, octave placement, second-voice
+  // role (arpeggio / counter-melody / harmony / doubling / echo) and occasionally the section order.
+  // All pitches come from chord tones or the key's scale adjusted to the current chord, so nothing is
+  // ever out of key.
+  // Steps are 16th notes (spb=4) except 'harbor': 8th-note steps in 6/8 (spb=3, bpm = dotted quarter).
   var BASS_8THS = '0:2 0+:2 0:2 0+:2 2-:2 2:2 0:2 0+:2';
-  var T = {};
+  var SONGS = {};
+
+  function hashStr(s) {
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function mulberry(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function pick(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
+  function nearest(list, x) {
+    var best = list[0];
+    for (var i = 1; i < list.length; i++) if (Math.abs(list[i] - x) < Math.abs(best - x)) best = list[i];
+    return best;
+  }
+  function chordPcs(name) {
+    var t = chordTones(name, 4), out = [];
+    t.forEach(function (m) { if (out.indexOf(m % 12) < 0) out.push(m % 12); });
+    return out;
+  }
+  var SCALES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] };
+  // The key's scale with any altered chord tone substituted for the scale note it alters
+  // (raised leading tones on dominants, flattened roots on Neapolitan/flat-side chords).
+  function chordScale(sp, chord) {
+    var sc = SCALES[sp.mode].map(function (x) { return (x + sp.key) % 12; });
+    var pcs = chordPcs(chord), rootIn = sc.indexOf(pcs[0]) >= 0;
+    pcs.forEach(function (pc) {
+      if (sc.indexOf(pc) >= 0) return;
+      var lo = (pc + 11) % 12, hi = (pc + 1) % 12;
+      var drop = rootIn ? (sc.indexOf(lo) >= 0 ? lo : hi) : (sc.indexOf(hi) >= 0 ? hi : lo);
+      sc = sc.filter(function (q) { return q !== drop; });
+      sc.push(pc);
+    });
+    return sc;
+  }
+  function notesIn(pcs, lo, hi) {
+    var out = [];
+    for (var m = lo; m <= hi; m++) if (pcs.indexOf(m % 12) >= 0) out.push(m);
+    return out;
+  }
+  function melEvents(str, bars, bar, what) {
+    var p = parse(str.replace(/\|/g, ' '), 'p50');
+    if (p.total !== bars * bar) throw new Error('AUDIO: ' + what + ' is ' + p.total + ' steps, want ' + bars * bar);
+    return p.events.map(function (e) { return { s: e.s, len: e.len, midi: e.midi }; });
+  }
+  function rhythmsOf(ev, bar) {
+    var out = [];
+    ev.forEach(function (e) {
+      var b = Math.floor(e.s / bar), off = e.s - b * bar;
+      (out[b] = out[b] || []).push([off, Math.min(e.len, bar - off)]);
+    });
+    return out.filter(function (r) { return r && r.length; });
+  }
+  // Generate a melody over `chords` using bar rhythms taken from the song itself.
+  function genMelody(sp, chords, rhythms, rng) {
+    var bar = sp.bar, lo = sp.lo, hi = sp.hi, ev = [], prev = null, dir = rng() < 0.5 ? 1 : -1;
+    chords.forEach(function (c, b) {
+      var ct = chordPcs(c), cTones = notesIn(ct, lo, hi), sTones = notesIn(chordScale(sp, c), lo, hi);
+      if (prev === null) prev = nearest(cTones, (lo + hi) / 2);
+      var cad = b % 8 === 7 || b === chords.length - 1;
+      var rh = cad ? [[0, sp.cadLen]] : rhythms[b % rhythms.length];
+      rh.forEach(function (n, j) {
+        var off = n[0], m;
+        if (cad) m = nearest(notesIn([ct[0], ct[1]], lo, hi), prev);
+        else if (off % sp.beat === 0 || j === 0) {
+          var leap = 2 + Math.floor(rng() * 4);
+          if (prev + dir * leap > hi - 1) dir = -1;
+          if (prev + dir * leap < lo + 1) dir = 1;
+          m = nearest(cTones.filter(function (x) { return x !== prev; }), prev + dir * leap);
+        } else {
+          var idx = sTones.indexOf(nearest(sTones, prev)), ni = idx + dir * (rng() < 0.8 ? 1 : 2);
+          if (ni < 0 || ni >= sTones.length) { dir = -dir; ni = idx + dir; }
+          m = sTones[ni];
+        }
+        if (rng() < 0.2) dir = -dir;
+        ev.push({ s: b * bar + off, len: n[1], midi: m });
+        prev = m;
+      });
+    });
+    return ev;
+  }
+
+  // Define a song. d: {name, bpm, spb, bpb, key, mode, p1, p2, tri, noi, A:{ch,mel}, B:{ch,mel}, C:[chords],
+  //   form, optional, swap, grooves, fills, brk, bass, arps, arpOct, bassOct, duties, p2modes, echo}
+  function song(d) {
+    var sp = d;
+    sp.bar = d.spb * (d.bpb || 4);
+    sp.beat = d.spb;
+    sp.stepDur = 60 / d.bpm / d.spb;
+    sp.cadLen = d.bpb === 2 ? 5 : 12;
+    var bar = sp.bar, rng = mulberry(hashStr(d.name) + 17);
+    var A = melEvents(d.A.mel, d.A.ch.length, bar, d.name + '.A');
+    var B = melEvents(d.B.mel, d.B.ch.length, bar, d.name + '.B');
+    var all = A.concat(B).map(function (e) { return e.midi; });
+    sp.lo = Math.min.apply(null, all);
+    sp.hi = Math.max.apply(null, all);
+    var rA = rhythmsOf(A, bar);
+    for (var i = rA.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)), t = rA[i]; rA[i] = rA[j]; rA[j] = t; }
+    sp.secs = {
+      I: { kind: 'intro', ch: d.A.ch.slice(-2) },
+      A: { kind: 'theme', ch: d.A.ch, mel: A },
+      A2: { kind: 'theme', ch: d.A.ch, mel: A, alt: true },
+      B: { kind: 'theme', ch: d.B.ch, mel: B },
+      B2: { kind: 'theme', ch: d.B.ch, mel: genMelody(sp, d.B.ch, rhythmsOf(B, bar), rng), alt: true },
+      C: { kind: 'theme', ch: d.C, mel: genMelody(sp, d.C, rA, rng) },
+      D: { kind: 'break', ch: d.A.ch.slice(0, 4) },
+      R: { kind: 'rest', ch: [d.A.ch[0], d.A.ch[0]] }
+    };
+    Object.keys(sp.secs).forEach(function (k) { sp.secs[k].bars = sp.secs[k].ch.length; });
+    sp.drumPats = {};
+    [].concat(d.grooves, d.fills, [d.brk]).forEach(function (s) {
+      var p = parse(s.replace(/\|/g, ' '), 'p50');
+      if (p.total % bar) throw new Error('AUDIO: ' + d.name + ' drum pattern not whole bars: ' + s);
+      sp.drumPats[s] = p;
+    });
+    sp.loop = true;
+    SONGS[d.name] = sp;
+  }
 
   // TITLE - D major, heroic and hopeful.
-  (function () {
-    var ch = ['D', 'G', 'D', 'A', 'Bm', 'G', 'Em', 'A', 'G', 'A', 'F#m', 'Bm', 'G', 'A', 'D', 'A'];
-    T.title = {
-      bpm: 112, spb: 4, loop: true,
-      p1: { w: 'p50', v: 0.26, gate: 0.92, sus: 0.65, dtc: 0.25, vib: true, seq:
-        '@2 A4:6 D5:2 F#5:4 A5:4 | G5:6 F#5:2 E5:4 D5:4 | F#5:4 A5:4 D6:6 C#6:2 | B5:4 A5:4 E5:8 |' +
-        ' @1 F#5:6 B5:2 A5:4 F#5:4 | G5:4 D5:4 B4:8 | E5:4 G5:4 B5:4 A5:2 G5:2 | A5:12 r:4 |' +
-        ' @2 B5:6 A5:2 G5:4 D5:4 | C#6:6 B5:2 A5:4 E5:4 | F#5:4 A5:4 C#6:4 A5:4 | D6:6 C#6:2 B5:8 |' +
-        ' @1 G5:4 B5:4 D6:4 B5:4 | E6:4 D6:4 C#6:4 E5:4 | D6:12 A5:2 F#5:2 | E5:4 A4:4 C#5:4 E5:4' },
-      p2: { w: 'p12', v: 0.15, gate: 0.7, sus: 0.35, dtc: 0.08, seq: fill(ch, '0:2 1:2 2:2 1:2 0+:2 2:2 1:2 2:2', 4) },
-      tri: { v: 0.42, gate: 0.85, seq: fill(ch, BASS_8THS, 2) },
-      noi: { v: 0.2, seq: rep('k:2 h:2 s:2 h:2 k:2 k:2 s:2 h:2', 15) + ' s:2 s:2 s:2 h:2 s:1 s:1 s:2 s:2 o:2' }
-    };
-  })();
+  song({
+    name: 'title', bpm: 112, spb: 4, key: 2, mode: 'major',
+    p1: { w: 'p50', v: 0.26, gate: 0.92, sus: 0.65, dtc: 0.25, vib: true },
+    p2: { w: 'p12', v: 0.15, gate: 0.7, sus: 0.35, dtc: 0.08 },
+    tri: { v: 0.42, gate: 0.85 }, noi: { v: 0.2 },
+    A: { ch: ['D', 'G', 'D', 'A', 'Bm', 'G', 'Em', 'A', 'G', 'A', 'F#m', 'Bm', 'G', 'A', 'D', 'A'], mel:
+      'A4:6 D5:2 F#5:4 A5:4 | G5:6 F#5:2 E5:4 D5:4 | F#5:4 A5:4 D6:6 C#6:2 | B5:4 A5:4 E5:8 |' +
+      ' F#5:6 B5:2 A5:4 F#5:4 | G5:4 D5:4 B4:8 | E5:4 G5:4 B5:4 A5:2 G5:2 | A5:12 r:4 |' +
+      ' B5:6 A5:2 G5:4 D5:4 | C#6:6 B5:2 A5:4 E5:4 | F#5:4 A5:4 C#6:4 A5:4 | D6:6 C#6:2 B5:8 |' +
+      ' G5:4 B5:4 D6:4 B5:4 | E6:4 D6:4 C#6:4 E5:4 | D6:12 A5:2 F#5:2 | E5:4 A4:4 C#5:4 E5:4' },
+    B: { ch: ['Bm', 'G', 'D', 'A', 'Bm', 'Em', 'G', 'A'], mel:
+      'F#5:4 D5:2 F#5:2 B5:6 A5:2 | G5:4 B5:4 D6:4 B5:4 | A5:6 F#5:2 D5:4 F#5:4 | E5:8 C#5:4 E5:4 |' +
+      ' D5:4 F#5:2 B5:2 D6:6 C#6:2 | B5:4 G5:4 E5:4 G5:4 | B5:4 A5:4 G5:4 F#5:4 | E5:12 r:4' },
+    C: ['G', 'A', 'F#m', 'Bm', 'Em', 'G', 'A', 'A'],
+    form: ['I', 'A', 'B', 'C', 'D', 'A2'], optional: ['C', 'D'], swap: ['B', 'C'],
+    grooves: ['k:2 h:2 s:2 h:2 k:2 k:2 s:2 h:2', 'k:2 h:2 s:2 h:2 k:2 h:2 s:2 k:2 | k:2 h:2 s:2 h:2 k:2 k:2 s:2 s:1 s:1',
+      'k:4 h:2 h:2 s:4 h:2 k:2'],
+    fills: ['s:2 s:2 s:2 h:2 s:1 s:1 s:2 s:2 o:2', 'k:2 s:2 k:2 s:2 s:1 s:1 s:1 s:1 s:2 o:2'],
+    brk: 'k:4 h:4 h:4 h:4',
+    bass: [BASS_8THS, '0:4 0:4 2-:4 0:4', '0:2 0:2 0+:2 0:2 2-:2 2-:2 0:2 2-:2'], bassOct: 2,
+    arps: ['0:2 1:2 2:2 1:2 0+:2 2:2 1:2 2:2', '0:2 2:2 0+:2 2:2 1+:2 0+:2 2:2 0+:2', '0:4 1:4 2:4 0+:4'], arpOct: 4,
+    duties: ['p50', 'p25'], p2modes: ['arp', 'arp', 'counter', 'harm', 'double']
+  });
 
   // VILLAGE - F major, cosy and gentle.
-  (function () {
-    var ch = ['F', 'C', 'Dm', 'Bb', 'F', 'Bb', 'C', 'C', 'Dm', 'Bb', 'C', 'F'];
-    T.village = {
-      bpm: 92, spb: 4, loop: true,
-      p1: { w: 'p25', v: 0.22, gate: 0.9, sus: 0.55, dtc: 0.3, vib: true, seq:
-        'C5:4 A4:2 C5:2 F5:6 E5:2 | D5:4 C5:4 G4:8 | A4:4 D5:2 E5:2 F5:4 A5:4 | G5:6 F5:2 D5:8 |' +
-        ' C5:4 F5:4 A5:4 G5:2 F5:2 | D5:4 F5:4 Bb5:6 A5:2 | G5:4 E5:4 C5:4 D5:2 E5:2 | G5:12 r:4 |' +
-        ' F5:4 E5:2 D5:2 A5:8 | Bb5:4 A5:2 G5:2 F5:4 D5:4 | E5:4 G5:4 C6:4 Bb5:4 | A5:12 r:4' },
-      p2: { w: 'p12', v: 0.13, gate: 0.8, sus: 0.4, dtc: 0.15, seq: fill(ch, '0:4 1:4 2:4 1:4', 4) },
-      tri: { v: 0.4, gate: 0.6, seq: fill(ch, '0:4 2-:4 0:4 2-:4', 3) },
-      noi: { v: 0.1, seq: rep('r:4 h:4 r:4 h:2 h:2', 12) }
-    };
-  })();
+  song({
+    name: 'village', bpm: 92, spb: 4, key: 5, mode: 'major', calm: true,
+    p1: { w: 'p25', v: 0.22, gate: 0.9, sus: 0.55, dtc: 0.3, vib: true },
+    p2: { w: 'p12', v: 0.13, gate: 0.8, sus: 0.4, dtc: 0.15 },
+    tri: { v: 0.4, gate: 0.6 }, noi: { v: 0.1 },
+    A: { ch: ['F', 'C', 'Dm', 'Bb', 'F', 'Bb', 'C', 'C', 'Dm', 'Bb', 'C', 'F'], mel:
+      'C5:4 A4:2 C5:2 F5:6 E5:2 | D5:4 C5:4 G4:8 | A4:4 D5:2 E5:2 F5:4 A5:4 | G5:6 F5:2 D5:8 |' +
+      ' C5:4 F5:4 A5:4 G5:2 F5:2 | D5:4 F5:4 Bb5:6 A5:2 | G5:4 E5:4 C5:4 D5:2 E5:2 | G5:12 r:4 |' +
+      ' F5:4 E5:2 D5:2 A5:8 | Bb5:4 A5:2 G5:2 F5:4 D5:4 | E5:4 G5:4 C6:4 Bb5:4 | A5:12 r:4' },
+    B: { ch: ['Bb', 'F', 'Gm', 'C', 'Bb', 'F', 'Gm', 'C'], mel:
+      'D5:4 F5:4 Bb5:6 A5:2 | A5:4 F5:4 C5:8 | D5:4 G5:2 A5:2 Bb5:4 G5:4 | E5:6 F5:2 G5:8 |' +
+      ' F5:4 D5:4 Bb4:4 D5:4 | C5:4 F5:4 A5:6 G5:2 | Bb5:4 A5:4 G5:4 D5:4 | E5:4 G5:4 C5:8' },
+    C: ['Dm', 'Am', 'Bb', 'F', 'Gm', 'Dm', 'Bb', 'C'],
+    form: ['A', 'B', 'A2', 'C', 'D', 'R'], optional: ['C', 'D'], swap: ['C', 'D'],
+    grooves: ['r:4 h:4 r:4 h:2 h:2', 'h:4 h:4 h:4 h:2 h:2', 'k:4 h:4 r:4 h:4'],
+    fills: ['r:4 h:4 h:2 h:2 h:2 h:2', 'k:4 h:4 k:4 s:4'],
+    brk: 'r:8 h:8',
+    bass: ['0:4 2-:4 0:4 2-:4', '0:8 2-:4 1-:4', '0:4 r:4 2-:4 r:4'], bassOct: 3,
+    arps: ['0:4 1:4 2:4 1:4', '0:2 2:2 1:2 2:2 0:2 2:2 1:2 2:2', '0:8 1:8'], arpOct: 4,
+    duties: ['p25', 'p50'], p2modes: ['arp', 'counter', 'arp', 'harm']
+  });
 
   // FIELD - G major overworld march.
-  (function () {
-    var ch = ['G', 'G', 'C', 'D', 'Em', 'C', 'A', 'D7', 'G', 'Bm', 'C', 'G', 'Am', 'D', 'G', 'D'];
-    T.field = {
-      bpm: 132, spb: 4, loop: true,
-      p1: { w: 'p50', v: 0.24, gate: 0.85, sus: 0.6, dtc: 0.2, vib: true, seq:
-        '@2 G4:3 B4:1 D5:4 G5:4 D5:4 | B5:3 A5:1 G5:4 D5:8 | E5:3 G5:1 C6:4 B5:4 A5:4 | A5:6 F#5:2 D5:8 |' +
-        ' G5:3 F#5:1 E5:4 B5:4 G5:4 | E6:6 D6:2 C6:4 G5:4 | C#6:3 B5:1 A5:4 E5:4 C#5:4 | D5:4 F#5:4 A5:4 C6:4 |' +
-        ' @1 B5:6 A5:2 G5:4 B5:4 | D6:6 C#6:2 B5:4 F#5:4 | G5:3 A5:1 G5:4 E5:4 C5:4 | D5:6 G5:2 B5:8 |' +
-        ' C6:3 B5:1 A5:4 E5:4 A5:4 | F#5:3 G5:1 A5:4 D5:4 F#5:4 | G5:4 D5:4 B4:4 D5:4 | A4:4 D5:4 F#5:4 A5:4' },
-      p2: { w: 'p25', v: 0.14, gate: 0.55, sus: 0.4, dtc: 0.1, seq: fill(ch, 'r:2 1:2 r:2 2:2 r:2 1:2 r:2 3:2', 4) },
-      tri: { v: 0.42, gate: 0.7, seq: fill(ch, '0:4 2-:4 0:4 2-:2 1-:2', 2) },
-      noi: { v: 0.2, seq: rep('k:4 s:2 s:2 k:4 s:4 k:4 s:2 s:2 k:2 k:2 s:1 s:1 s:2', 7) + ' k:4 s:2 s:2 k:4 s:4 s:2 s:2 s:1 s:1 s:2 s:1 s:1 s:1 s:1 o:4' }
-    };
-  })();
+  song({
+    name: 'field', bpm: 132, spb: 4, key: 7, mode: 'major',
+    p1: { w: 'p50', v: 0.24, gate: 0.85, sus: 0.6, dtc: 0.2, vib: true },
+    p2: { w: 'p25', v: 0.14, gate: 0.55, sus: 0.4, dtc: 0.1 },
+    tri: { v: 0.42, gate: 0.7 }, noi: { v: 0.2 },
+    A: { ch: ['G', 'G', 'C', 'D', 'Em', 'C', 'A', 'D7', 'G', 'Bm', 'C', 'G', 'Am', 'D', 'G', 'D'], mel:
+      'G4:3 B4:1 D5:4 G5:4 D5:4 | B5:3 A5:1 G5:4 D5:8 | E5:3 G5:1 C6:4 B5:4 A5:4 | A5:6 F#5:2 D5:8 |' +
+      ' G5:3 F#5:1 E5:4 B5:4 G5:4 | E6:6 D6:2 C6:4 G5:4 | C#6:3 B5:1 A5:4 E5:4 C#5:4 | D5:4 F#5:4 A5:4 C6:4 |' +
+      ' B5:6 A5:2 G5:4 B5:4 | D6:6 C#6:2 B5:4 F#5:4 | G5:3 A5:1 G5:4 E5:4 C5:4 | D5:6 G5:2 B5:8 |' +
+      ' C6:3 B5:1 A5:4 E5:4 A5:4 | F#5:3 G5:1 A5:4 D5:4 F#5:4 | G5:4 D5:4 B4:4 D5:4 | A4:4 D5:4 F#5:4 A5:4' },
+    B: { ch: ['Em', 'C', 'G', 'D', 'Em', 'Am', 'C', 'D'], mel:
+      'B5:3 A5:1 G5:4 E5:4 G5:4 | C6:6 B5:2 A5:4 E5:4 | D5:3 G5:1 B5:4 D6:4 B5:4 | A5:6 F#5:2 D5:8 |' +
+      ' E5:3 F#5:1 G5:4 B5:4 E6:4 | C6:4 B5:4 A5:4 E5:4 | G5:3 A5:1 G5:4 E5:4 C5:4 | D5:4 F#5:4 A5:4 C6:4' },
+    C: ['C', 'D', 'Bm', 'Em', 'Am', 'D', 'G', 'G'],
+    form: ['I', 'A', 'B', 'A2', 'C', 'D', 'B2'], optional: ['C', 'D', 'B2'], swap: ['C', 'D', 'B2'],
+    grooves: ['k:4 s:2 s:2 k:4 s:4 | k:4 s:2 s:2 k:2 k:2 s:1 s:1 s:2', 'k:4 h:2 s:2 h:2 k:2 s:4 | k:2 k:2 s:2 h:2 k:4 s:2 s:2'],
+    fills: ['s:2 s:2 s:1 s:1 s:2 s:1 s:1 s:1 s:1 o:4', 'k:2 s:2 k:2 s:2 s:2 s:2 s:2 o:2'],
+    brk: 'k:4 h:4 k:4 h:4',
+    bass: ['0:4 2-:4 0:4 2-:2 1-:2', '0:2 0+:2 2-:2 0:2 0:2 0+:2 2-:2 1-:2'], bassOct: 2,
+    arps: ['r:2 1:2 r:2 2:2 r:2 1:2 r:2 3:2', 'r:2 1:2 2:2 r:2 1:2 2:2 r:2 3:2'], arpOct: 4,
+    duties: ['p50', 'p25'], p2modes: ['arp', 'arp', 'counter', 'harm', 'double']
+  });
 
   // WOODS - E minor (dorian colour), mysterious and light, with an echo voice.
-  (function () {
-    var ch = ['Em', 'D', 'Em', 'D', 'C', 'Bm', 'Am', 'B7', 'Em', 'G', 'Am', 'B7'];
-    T.woods = {
-      bpm: 100, spb: 4, loop: true,
-      p1: { w: 'p12', v: 0.24, gate: 0.85, sus: 0.5, dtc: 0.3, vib: true, seq:
-        'B4:4 r:2 E5:2 F#5:4 G5:4 | F#5:6 E5:2 D5:4 r:4 | B4:2 E5:2 G5:2 B5:2 A5:4 G5:4 | F#5:8 A5:8 |' +
-        ' G5:4 E5:4 C5:4 E5:4 | F#5:6 D5:2 B4:8 | C5:2 E5:2 A5:4 G5:4 E5:4 | D#5:8 F#5:4 B5:4 |' +
-        ' G5:6 F#5:2 E5:8 | D5:4 G5:4 B5:6 A5:2 | C6:4 B5:4 A5:4 E5:4 | D#5:4 F#5:4 A5:4 B5:4' },
-      p2: { w: 'p12', v: 0.09, gate: 0.85, sus: 0.5, dtc: 0.3, echo: { of: 'p1', delay: 3 } },
-      tri: { v: 0.38, gate: 0.9, seq: fill(ch, '0:6 2-:2 0:8', 2) },
-      noi: { v: 0.09, seq: rep('h:2 r:2 h:1 h:1 r:2 h:2 r:2 h:2 h:2', 12) }
-    };
-  })();
+  song({
+    name: 'woods', bpm: 100, spb: 4, key: 4, mode: 'minor', calm: true,
+    p1: { w: 'p12', v: 0.24, gate: 0.85, sus: 0.5, dtc: 0.3, vib: true },
+    p2: { w: 'p12', v: 0.09, gate: 0.85, sus: 0.5, dtc: 0.3 },
+    tri: { v: 0.38, gate: 0.9 }, noi: { v: 0.09 },
+    A: { ch: ['Em', 'D', 'Em', 'D', 'C', 'Bm', 'Am', 'B7', 'Em', 'G', 'Am', 'B7'], mel:
+      'B4:4 r:2 E5:2 F#5:4 G5:4 | F#5:6 E5:2 D5:4 r:4 | B4:2 E5:2 G5:2 B5:2 A5:4 G5:4 | F#5:8 A5:8 |' +
+      ' G5:4 E5:4 C5:4 E5:4 | F#5:6 D5:2 B4:8 | C5:2 E5:2 A5:4 G5:4 E5:4 | D#5:8 F#5:4 B5:4 |' +
+      ' G5:6 F#5:2 E5:8 | D5:4 G5:4 B5:6 A5:2 | C6:4 B5:4 A5:4 E5:4 | D#5:4 F#5:4 A5:4 B5:4' },
+    B: { ch: ['C', 'G', 'D', 'Em', 'C', 'Am', 'B7', 'B7'], mel:
+      'E5:4 G5:4 C6:6 B5:2 | B5:4 G5:2 D5:2 G5:8 | F#5:4 A5:4 D6:4 A5:4 | G5:6 F#5:2 E5:8 |' +
+      ' C5:2 E5:2 G5:2 C6:2 B5:4 G5:4 | A5:6 C6:2 E5:4 A5:4 | F#5:4 D#5:4 B4:4 D#5:4 | F#5:8 r:4 B4:4' },
+    C: ['Am', 'Em', 'Am', 'B7', 'C', 'D', 'Em', 'Em'],
+    form: ['A', 'B', 'C', 'A2', 'D', 'R'], optional: ['C', 'D'], swap: ['B', 'C'],
+    grooves: ['h:2 r:2 h:1 h:1 r:2 h:2 r:2 h:2 h:2', 'h:2 h:2 r:2 h:2 r:2 h:2 h:1 h:1 r:2', 'k:4 h:2 h:2 r:4 h:2 h:2'],
+    fills: ['h:2 h:2 h:2 h:2 h:1 h:1 h:1 h:1 o:4'],
+    brk: 'r:12 h:4',
+    bass: ['0:6 2-:2 0:8', '0:4 0:2 2-:2 0:8'], bassOct: 2,
+    arps: ['0:4 2:4 1+:4 2:4'], arpOct: 4,
+    duties: ['p12', 'p25'], p2modes: ['echo', 'echo', 'counter', 'arp'], echo: 3
+  });
 
-  // HARBOR - A major sea shanty in 6/8 (step = eighth note).
+  // HARBOR - A major sea shanty in 6/8 (step = eighth note, bar = 6 steps).
   (function () {
     var chA = ['A', 'D', 'A', 'E', 'A', 'D', 'E', 'A'];
     var chB = ['F#m', 'D', 'A', 'E', 'F#m', 'D', 'B', 'E'];
-    var ch = chA.concat(chA, chB);
     var a1 = 'E5:2 A5:1 A5:2 B5:1 | C#6:2 B5:1 A5:2 F#5:1 | E5:2 C#5:1 E5:2 A5:1 | B5:3 G#5:3 |' +
              ' E5:2 A5:1 A5:2 B5:1 | C#6:2 D6:1 E6:2 C#6:1 |';
-    T.harbor = {
-      bpm: 104, spb: 3, loop: true,
-      p1: { w: 'p50', v: 0.24, gate: 0.8, sus: 0.55, dtc: 0.18, vib: true, seq:
-        '@2 ' + a1 + ' B5:2 G#5:1 E5:2 G#5:1 | A5:3 r:3 |' +
-        ' @1 ' + a1 + ' B5:2 C#6:1 D6:2 B5:1 | A5:5 r:1 |' +
-        ' @2 C#6:3 A5:2 C#6:1 | D6:3 F#5:3 | E6:2 C#6:1 A5:2 C#6:1 | B5:6 |' +
+    song({
+      name: 'harbor', bpm: 104, spb: 3, bpb: 2, key: 9, mode: 'major',
+      p1: { w: 'p50', v: 0.24, gate: 0.8, sus: 0.55, dtc: 0.18, vib: true },
+      p2: { w: 'p25', v: 0.12, gate: 0.6, sus: 0.4, dtc: 0.08 },
+      tri: { v: 0.42, gate: 0.7 }, noi: { v: 0.18 },
+      A: { ch: chA.concat(chA, chB), mel:
+        a1 + ' B5:2 G#5:1 E5:2 G#5:1 | A5:3 r:3 |' + a1 + ' B5:2 C#6:1 D6:2 B5:1 | A5:5 r:1 |' +
+        ' C#6:3 A5:2 C#6:1 | D6:3 F#5:3 | E6:2 C#6:1 A5:2 C#6:1 | B5:6 |' +
         ' A5:2 F#5:1 A5:2 C#6:1 | D6:2 E6:1 F#6:3 | D#6:2 C#6:1 B5:2 F#5:1 | G#5:2 B5:1 E5:3' },
-      p2: { w: 'p25', v: 0.12, gate: 0.6, sus: 0.4, dtc: 0.08, seq: fill(ch, 'r:1 1:1 1:1 r:1 2:1 2:1', 4) },
-      tri: { v: 0.42, gate: 0.7, seq: fill(ch, '0:2 2-:1 0:2 2-:1', 2) },
-      noi: { v: 0.18, seq: rep('k:1 r:1 h:1 s:1 r:1 h:1', 23) + ' s:1 s:1 s:1 s:1 h:1 o:1' }
-    };
+      B: { ch: ['D', 'A', 'Bm', 'E', 'D', 'A', 'E', 'A'], mel:
+        'F#5:2 A5:1 D6:2 A5:1 | C#6:3 A5:3 | B5:2 D6:1 F#6:2 D6:1 | E6:3 B5:2 G#5:1 |' +
+        ' A5:2 F#5:1 D5:2 F#5:1 | E5:2 A5:1 C#6:2 E6:1 | D6:2 C#6:1 B5:2 G#5:1 | A5:5 r:1' },
+      C: ['F#m', 'C#m', 'D', 'A', 'Bm', 'E', 'A', 'A', 'D', 'E', 'C#m', 'F#m', 'Bm', 'D', 'E', 'E'],
+      form: ['I', 'A', 'B', 'B2', 'C', 'D', 'A2'], optional: ['D'], swap: ['B2', 'C'],
+      grooves: ['k:1 r:1 h:1 s:1 r:1 h:1', 'k:1 h:1 h:1 s:1 h:1 h:1', 'k:2 h:1 s:1 h:1 k:1'],
+      fills: ['s:1 s:1 s:1 s:1 h:1 o:1', 's:2 s:1 s:1 s:1 s:1'],
+      brk: 'k:3 h:3',
+      bass: ['0:2 2-:1 0:2 2-:1', '0:3 2-:3', '0:1 r:1 2-:1 0:1 r:1 2-:1'], bassOct: 2,
+      arps: ['r:1 1:1 1:1 r:1 2:1 2:1', 'r:1 1:1 2:1 r:1 1:1 2:1'], arpOct: 4,
+      duties: ['p50', 'p25'], p2modes: ['arp', 'arp', 'counter', 'harm']
+    });
   })();
 
   // SNOW - C major, sparse and crystalline, delayed echo on the second pulse.
-  (function () {
-    var ch = ['Cmaj7', 'Am7', 'Fmaj7', 'G', 'Cmaj7', 'Em', 'Fmaj7', 'Dm7', 'F', 'Gsus'];
-    T.snow = {
-      bpm: 76, spb: 4, loop: true,
-      p1: { w: 'p12', v: 0.2, gate: 0.8, sus: 0.25, dtc: 0.25, seq:
-        'E6:4 r:4 G6:2 E6:2 D6:4 | C6:8 r:4 A5:4 | C6:4 r:2 A5:2 F6:8 | E6:4 D6:4 B5:8 |' +
-        ' G5:4 C6:4 E6:4 G6:4 | G6:8 r:4 E6:4 | F6:4 E6:4 C6:4 A5:4 | D6:8 r:4 F5:4 |' +
-        ' A5:4 C6:4 F6:4 E6:4 | D6:12 r:4' },
-      p2: { w: 'p12', v: 0.08, gate: 0.8, sus: 0.25, dtc: 0.25, echo: { of: 'p1', delay: 3 } },
-      tri: { v: 0.36, gate: 0.95, seq: fill(ch, '0:8 3-:8', 2) },
-      noi: { v: 0.06, seq: rep('h:8 r:6 h:2', 10) }
-    };
-  })();
+  song({
+    name: 'snow', bpm: 76, spb: 4, key: 0, mode: 'major', calm: true,
+    p1: { w: 'p12', v: 0.2, gate: 0.8, sus: 0.25, dtc: 0.25 },
+    p2: { w: 'p12', v: 0.08, gate: 0.8, sus: 0.25, dtc: 0.25 },
+    tri: { v: 0.36, gate: 0.95 }, noi: { v: 0.06 },
+    A: { ch: ['Cmaj7', 'Am7', 'Fmaj7', 'G', 'Cmaj7', 'Em', 'Fmaj7', 'Dm7', 'F', 'Gsus'], mel:
+      'E6:4 r:4 G6:2 E6:2 D6:4 | C6:8 r:4 A5:4 | C6:4 r:2 A5:2 F6:8 | E6:4 D6:4 B5:8 |' +
+      ' G5:4 C6:4 E6:4 G6:4 | G6:8 r:4 E6:4 | F6:4 E6:4 C6:4 A5:4 | D6:8 r:4 F5:4 |' +
+      ' A5:4 C6:4 F6:4 E6:4 | D6:12 r:4' },
+    B: { ch: ['Am7', 'Em', 'Fmaj7', 'Cmaj7', 'Dm7', 'G', 'Fmaj7', 'Gsus'], mel:
+      'C6:4 r:2 E6:2 A6:8 | G6:4 E6:4 B5:8 | A5:4 C6:4 E6:4 F6:4 | E6:8 r:4 B5:4 |' +
+      ' D6:4 F6:4 A6:4 C6:4 | B5:8 r:4 D6:4 | C6:4 A5:4 F5:4 A5:4 | G5:12 r:4' },
+    C: ['Fmaj7', 'G', 'Em', 'Am7', 'Dm7', 'G', 'Cmaj7', 'Cmaj7'],
+    form: ['A', 'B', 'C', 'A2', 'R'], optional: ['C'], swap: ['B', 'C'],
+    grooves: ['h:8 r:6 h:2', 'h:4 r:4 h:4 r:4', 'r:8 h:8'],
+    fills: ['h:4 h:4 h:2 h:2 h:2 h:2'],
+    brk: 'h:16',
+    bass: ['0:8 3-:8', '0:16', '0:8 2-:8'], bassOct: 2,
+    arps: ['0+:4 2:4 1+:4 3:4'], arpOct: 4,
+    duties: ['p12', 'p25'], p2modes: ['echo', 'echo', 'counter', 'arp'], echo: 3
+  });
 
   // CASTLE - D minor, dark and ominous.
-  (function () {
-    var ch = ['Dm', 'Dm', 'Bb', 'A', 'Gm', 'Dm', 'Eb', 'A', 'Dm', 'Bb', 'Gm', 'A'];
-    T.castle = {
-      bpm: 84, spb: 4, loop: true,
-      p1: { w: 'p50', v: 0.22, gate: 0.95, sus: 0.7, dtc: 0.4, vib: true, seq:
-        'D5:8 F5:4 E5:4 | D5:4 C#5:4 D5:8 | F5:8 D5:4 Bb4:4 | A4:12 r:4 |' +
-        ' G5:8 Bb5:4 A5:4 | F5:4 E5:4 D5:8 | G5:6 F5:2 Eb5:4 D5:4 | C#5:8 E5:4 A5:4 |' +
-        ' A5:6 G5:2 F5:4 E5:4 | D5:4 F5:4 Bb5:8 | G5:4 F5:4 E5:4 D5:4 | C#5:4 E5:4 A4:8' },
-      p2: { w: 'p25', v: 0.11, gate: 0.6, sus: 0.4, dtc: 0.1, seq: fill(ch, '0:2 2:2 0+:2 2:2 0:2 2:2 0+:2 1:2', 3) },
-      tri: { v: 0.45, gate: 0.9, seq: fill(ch, '0:4 0:4 0-:4 0:4', 2) },
-      noi: { v: 0.16, seq: rep('k:4 r:4 k:2 k:2 s:4', 11) + ' k:4 s:2 s:2 s:2 s:2 s:1 s:1 s:1 s:1' }
-    };
-  })();
+  song({
+    name: 'castle', bpm: 84, spb: 4, key: 2, mode: 'minor',
+    p1: { w: 'p50', v: 0.22, gate: 0.95, sus: 0.7, dtc: 0.4, vib: true },
+    p2: { w: 'p25', v: 0.11, gate: 0.6, sus: 0.4, dtc: 0.1 },
+    tri: { v: 0.45, gate: 0.9 }, noi: { v: 0.16 },
+    A: { ch: ['Dm', 'Dm', 'Bb', 'A', 'Gm', 'Dm', 'Eb', 'A', 'Dm', 'Bb', 'Gm', 'A'], mel:
+      'D5:8 F5:4 E5:4 | D5:4 C#5:4 D5:8 | F5:8 D5:4 Bb4:4 | A4:12 r:4 |' +
+      ' G5:8 Bb5:4 A5:4 | F5:4 E5:4 D5:8 | G5:6 F5:2 Eb5:4 D5:4 | C#5:8 E5:4 A5:4 |' +
+      ' A5:6 G5:2 F5:4 E5:4 | D5:4 F5:4 Bb5:8 | G5:4 F5:4 E5:4 D5:4 | C#5:4 E5:4 A4:8' },
+    B: { ch: ['Gm', 'Dm', 'Eb', 'Bb', 'Gm', 'A', 'Dm', 'A'], mel:
+      'Bb4:4 D5:4 G5:8 | F5:6 E5:2 D5:8 | Eb5:4 G5:4 Bb5:6 G5:2 | F5:12 r:4 |' +
+      ' G5:4 Bb5:4 D6:4 C6:4 | C#6:8 A5:4 E5:4 | F5:4 E5:4 D5:4 A4:4 | C#5:8 E5:4 A5:4' },
+    C: ['Bb', 'Gm', 'Dm', 'A', 'Bb', 'Eb', 'A', 'A'],
+    form: ['A', 'B', 'C', 'A2', 'D'], optional: ['C', 'D'], swap: ['B', 'C'],
+    grooves: ['k:4 r:4 k:2 k:2 s:4', 'k:4 h:4 k:2 k:2 s:2 h:2', 'k:4 r:2 k:2 s:4 k:2 h:2'],
+    fills: ['k:4 s:2 s:2 s:2 s:2 s:1 s:1 s:1 s:1'],
+    brk: 'k:8 k:4 h:4',
+    bass: ['0:4 0:4 0-:4 0:4', '0:2 r:2 0:2 r:2 0-:4 0:4'], bassOct: 2,
+    arps: ['0:2 2:2 0+:2 2:2 0:2 2:2 0+:2 1:2', '0:2 1:2 2:2 1:2 0:2 1:2 2:2 0+:2'], arpOct: 3,
+    duties: ['p50', 'p25'], p2modes: ['arp', 'arp', 'counter', 'harm']
+  });
 
   // BATTLE - A minor, energetic chess duel.
-  (function () {
-    var ch = ['Am', 'Am', 'F', 'G', 'Am', 'Am', 'F', 'E', 'Dm', 'Am', 'Dm', 'E', 'F', 'G', 'Am', 'E'];
-    T.battle = {
-      bpm: 150, spb: 4, loop: true,
-      p1: { w: 'p25', v: 0.24, gate: 0.85, sus: 0.6, dtc: 0.15, vib: true, seq:
-        '@1 A5:2 E5:2 A5:2 B5:2 C6:4 B5:2 A5:2 | E5:6 A4:2 C5:2 E5:2 A5:4 | C6:2 A5:2 F5:2 A5:2 C6:4 D6:2 C6:2 | B5:6 A5:2 G5:4 D5:4 |' +
-        ' A5:2 E5:2 A5:2 B5:2 C6:4 B5:2 A5:2 | E6:6 D6:2 C6:2 B5:2 A5:4 | F5:2 A5:2 C6:2 F6:2 E6:4 C6:4 | B5:4 G#5:4 E5:4 G#5:4 |' +
-        ' @2 D6:4 A5:2 F5:2 D5:4 F5:4 | E5:4 A5:2 C6:2 E6:8 | F6:4 E6:2 D6:2 A5:4 F5:4 | G#5:4 B5:4 E6:4 D6:4 |' +
-        ' @1 C6:2 A5:2 C6:2 F6:2 E6:2 C6:2 A5:4 | D6:2 B5:2 D6:2 G6:2 F6:2 D6:2 B5:4 | C6:4 E6:4 A5:8 | G#5:2 A5:2 B5:2 C6:2 D6:2 E6:2 G#5:4' },
-      p2: { w: 'p12', v: 0.12, gate: 0.6, sus: 0.3, dtc: 0.06, seq: fill(ch, rep('0:1 1:1 2:1 1:1', 2) + ' ' + rep('0+:1 2:1 1:1 2:1', 2), 4) },
-      tri: { v: 0.42, gate: 0.6, seq: fill(ch, BASS_8THS, 2) },
-      noi: { v: 0.2, seq: rep('k:2 h:2 s:2 h:2 k:2 k:2 s:2 h:2', 15) + ' s:1 s:1 s:2 s:1 s:1 s:2 s:1 s:1 s:1 s:1 s:2 o:2' }
-    };
-  })();
+  song({
+    name: 'battle', bpm: 150, spb: 4, key: 9, mode: 'minor',
+    p1: { w: 'p25', v: 0.24, gate: 0.85, sus: 0.6, dtc: 0.15, vib: true },
+    p2: { w: 'p12', v: 0.12, gate: 0.6, sus: 0.3, dtc: 0.06 },
+    tri: { v: 0.42, gate: 0.6 }, noi: { v: 0.2 },
+    A: { ch: ['Am', 'Am', 'F', 'G', 'Am', 'Am', 'F', 'E', 'Dm', 'Am', 'Dm', 'E', 'F', 'G', 'Am', 'E'], mel:
+      'A5:2 E5:2 A5:2 B5:2 C6:4 B5:2 A5:2 | E5:6 A4:2 C5:2 E5:2 A5:4 | C6:2 A5:2 F5:2 A5:2 C6:4 D6:2 C6:2 | B5:6 A5:2 G5:4 D5:4 |' +
+      ' A5:2 E5:2 A5:2 B5:2 C6:4 B5:2 A5:2 | E6:6 D6:2 C6:2 B5:2 A5:4 | F5:2 A5:2 C6:2 F6:2 E6:4 C6:4 | B5:4 G#5:4 E5:4 G#5:4 |' +
+      ' D6:4 A5:2 F5:2 D5:4 F5:4 | E5:4 A5:2 C6:2 E6:8 | F6:4 E6:2 D6:2 A5:4 F5:4 | G#5:4 B5:4 E6:4 D6:4 |' +
+      ' C6:2 A5:2 C6:2 F6:2 E6:2 C6:2 A5:4 | D6:2 B5:2 D6:2 G6:2 F6:2 D6:2 B5:4 | C6:4 E6:4 A5:8 | G#5:2 A5:2 B5:2 C6:2 D6:2 E6:2 G#5:4' },
+    B: { ch: ['F', 'G', 'Em', 'Am', 'Dm', 'G', 'C', 'E'], mel:
+      'A5:2 C6:2 F6:4 E6:2 C6:2 A5:4 | B5:2 D6:2 G6:4 F6:2 D6:2 B5:4 | G5:4 B5:2 E6:2 D6:4 B5:4 | C6:6 B5:2 A5:8 |' +
+      ' F5:2 A5:2 D6:2 A5:2 F6:4 E6:4 | D6:2 B5:2 G5:2 B5:2 D6:4 G6:4 | E6:4 C6:2 G5:2 E5:4 G5:4 | G#5:4 B5:4 E6:4 G#5:4' },
+    C: ['Dm', 'E', 'Am', 'Am', 'F', 'G', 'C', 'E', 'Dm', 'Am', 'F', 'E', 'Am', 'Dm', 'E', 'E'],
+    form: ['I', 'A', 'B', 'C', 'D', 'A2', 'B2'], optional: ['D', 'B2'], swap: ['B', 'C'],
+    grooves: ['k:2 h:2 s:2 h:2 k:2 k:2 s:2 h:2', 'k:2 h:1 h:1 s:2 h:2 k:2 h:2 s:2 k:2', 'k:2 k:2 s:2 h:2 k:2 h:2 s:2 h:1 h:1'],
+    fills: ['s:1 s:1 s:2 s:1 s:1 s:2 s:1 s:1 s:1 s:1 s:2 o:2', 'k:2 s:2 k:2 s:2 k:1 k:1 s:2 s:1 s:1 o:2'],
+    brk: 'k:4 h:4 k:4 h:4',
+    bass: [BASS_8THS, '0:1 r:1 0:1 0+:1 r:1 0:1 2-:1 r:1 0:1 r:1 0:1 0+:1 2-:2 0:2'], bassOct: 2,
+    arps: [rep('0:1 1:1 2:1 1:1', 2) + ' ' + rep('0+:1 2:1 1:1 2:1', 2), rep('0:1 2:1 0+:1 2:1', 4)], arpOct: 4,
+    duties: ['p25', 'p50'], p2modes: ['arp', 'arp', 'harm', 'double']
+  });
 
   // BOSS - C minor (harmonic), fast and intense.
-  (function () {
-    var ch = ['Cm', 'Cm', 'Db', 'Cm', 'Ab', 'Bb', 'G7', 'G7', 'Fm', 'Cm', 'Db', 'Cm', 'Ab', 'Bb', 'G7', 'G7'];
-    T.boss = {
-      bpm: 168, spb: 4, loop: true,
-      p1: { w: 'p50', v: 0.22, gate: 0.85, sus: 0.6, dtc: 0.15, seq:
-        '@2 C5:2 C5:2 Eb5:2 G5:2 C6:4 B5:2 C6:2 | D6:2 Eb6:2 D6:2 C6:2 G5:8 | Ab5:2 F5:2 Db5:2 F5:2 Ab5:4 Db6:4 | C6:6 B5:2 G5:8 |' +
-        ' Eb6:4 C6:2 Ab5:2 Eb5:4 Ab5:4 | F6:4 D6:2 Bb5:2 F5:4 Bb5:4 | B5:2 C6:2 D6:2 F6:2 Eb6:4 D6:4 | B5:8 G5:4 D5:4 |' +
-        ' @1 F5:2 Ab5:2 C6:2 F6:2 Eb6:4 C6:4 | G5:4 C6:2 Eb6:2 G6:8 | F6:4 Eb6:2 Db6:2 C6:4 Ab5:4 | G5:6 Eb5:2 C5:8 |' +
-        ' C5:2 Eb5:2 Ab5:4 G5:4 Eb5:4 | D5:2 F5:2 Bb5:4 Ab5:4 F5:4 | G5:2 B5:2 D6:2 F6:2 Eb6:2 D6:2 C6:2 B5:2 | G5:2 G5:2 r:2 G5:2 B5:2 D6:2 F6:4' },
-      p2: { w: 'p25', v: 0.11, gate: 0.55, sus: 0.3, dtc: 0.05, seq: fill(ch, rep('0:1 0+:1 2:1 0+:1', 4), 3) },
-      tri: { v: 0.44, gate: 0.55, seq: fill(ch, rep('0:1 r:1', 4) + ' ' + rep('0+:1 r:1 0:1 r:1', 2), 2) },
-      noi: { v: 0.21, seq: rep('k:2 h:1 h:1 s:2 h:2 k:2 k:2 s:2 h:1 s:1', 15) + ' s:1 s:1 s:1 s:1 s:2 s:2 s:1 s:1 s:1 s:1 k:2 o:2' }
-    };
-  })();
+  song({
+    name: 'boss', bpm: 168, spb: 4, key: 0, mode: 'minor',
+    p1: { w: 'p50', v: 0.22, gate: 0.85, sus: 0.6, dtc: 0.15 },
+    p2: { w: 'p25', v: 0.11, gate: 0.55, sus: 0.3, dtc: 0.05 },
+    tri: { v: 0.44, gate: 0.55 }, noi: { v: 0.21 },
+    A: { ch: ['Cm', 'Cm', 'Db', 'Cm', 'Ab', 'Bb', 'G7', 'G7', 'Fm', 'Cm', 'Db', 'Cm', 'Ab', 'Bb', 'G7', 'G7'], mel:
+      'C5:2 C5:2 Eb5:2 G5:2 C6:4 B5:2 C6:2 | D6:2 Eb6:2 D6:2 C6:2 G5:8 | Ab5:2 F5:2 Db5:2 F5:2 Ab5:4 Db6:4 | C6:6 B5:2 G5:8 |' +
+      ' Eb6:4 C6:2 Ab5:2 Eb5:4 Ab5:4 | F6:4 D6:2 Bb5:2 F5:4 Bb5:4 | B5:2 C6:2 D6:2 F6:2 Eb6:4 D6:4 | B5:8 G5:4 D5:4 |' +
+      ' F5:2 Ab5:2 C6:2 F6:2 Eb6:4 C6:4 | G5:4 C6:2 Eb6:2 G6:8 | F6:4 Eb6:2 Db6:2 C6:4 Ab5:4 | G5:6 Eb5:2 C5:8 |' +
+      ' C5:2 Eb5:2 Ab5:4 G5:4 Eb5:4 | D5:2 F5:2 Bb5:4 Ab5:4 F5:4 | G5:2 B5:2 D6:2 F6:2 Eb6:2 D6:2 C6:2 B5:2 | G5:2 G5:2 r:2 G5:2 B5:2 D6:2 F6:4' },
+    B: { ch: ['Ab', 'Eb', 'Fm', 'G7', 'Ab', 'Bb', 'G7', 'G7'], mel:
+      'Eb6:4 C6:2 Ab5:2 C6:4 Eb6:4 | G6:6 F6:2 Eb6:4 Bb5:4 | Ab5:2 C6:2 F6:4 Eb6:2 C6:2 Ab5:4 | B5:4 D6:4 G6:8 |' +
+      ' C6:2 Eb6:2 Ab6:4 G6:2 Eb6:2 C6:4 | D6:2 F6:2 Bb6:4 Ab6:2 F6:2 D6:4 | F6:4 D6:4 B5:4 G5:4 | G5:2 B5:2 D6:2 F6:2 G6:8' },
+    C: ['Fm', 'Cm', 'Db', 'Cm', 'Fm', 'G7', 'Cm', 'Cm', 'Ab', 'Fm', 'Db', 'G7', 'Ab', 'Bb', 'G7', 'G7'],
+    form: ['I', 'A', 'B', 'B2', 'C', 'D', 'A2'], optional: ['D'], swap: ['B2', 'C'],
+    grooves: ['k:2 h:1 h:1 s:2 h:2 k:2 k:2 s:2 h:1 s:1', 'k:1 k:1 h:2 s:2 h:2 k:1 k:1 h:2 s:2 s:1 s:1'],
+    fills: ['s:1 s:1 s:1 s:1 s:2 s:2 s:1 s:1 s:1 s:1 k:2 o:2', 's:2 s:2 s:1 s:1 s:1 s:1 k:2 k:2 s:1 s:1 o:2'],
+    brk: 'k:2 r:2 k:2 r:2 k:2 r:2 h:2 h:2',
+    bass: [rep('0:1 r:1', 4) + ' ' + rep('0+:1 r:1 0:1 r:1', 2), '0:2 0:1 0+:1 0:2 0:1 0+:1 2-:2 2-:1 0+:1 0:2 r:2'], bassOct: 2,
+    arps: [rep('0:1 0+:1 2:1 0+:1', 4), rep('0:1 2:1 0+:1 1+:1', 4)], arpOct: 3,
+    duties: ['p50', 'p25'], p2modes: ['arp', 'arp', 'harm', 'double']
+  });
 
+  // ---- arrangement: one pass through a song, re-voiced with a per-pass seeded RNG
+  function formSeconds(sp, form) {
+    var bars = 0;
+    form.forEach(function (n) { bars += sp.secs[n].bars; });
+    return bars * sp.bar * sp.stepDur;
+  }
+  function arrange(sp, k, rng) {
+    var form = sp.form.slice();
+    if (k === 0) return form;
+    if (rng() < 0.3) { // drop one optional section
+      var opts = [];
+      form.forEach(function (n, i) { if (sp.optional.indexOf(n) >= 0) opts.push(i); });
+      if (opts.length) {
+        var f1 = form.slice(); f1.splice(pick(rng, opts), 1);
+        if (formSeconds(sp, f1) >= 90) form = f1;
+      }
+    }
+    if (rng() < 0.3) { // swap two neighbouring swappable sections
+      var sw = [];
+      for (var i = 0; i + 1 < form.length; i++) {
+        if (sp.swap.indexOf(form[i]) >= 0 && sp.swap.indexOf(form[i + 1]) >= 0) sw.push(i);
+      }
+      if (sw.length) { var j = pick(rng, sw), t = form[j]; form[j] = form[j + 1]; form[j + 1] = t; }
+    }
+    if (rng() < 0.2 && form.indexOf('D') < 0) { // bring the quiet breakdown back before the reprise
+      var at = form.indexOf('A2'), f2 = form.slice();
+      if (at > 0) { f2.splice(at, 0, 'D'); if (formSeconds(sp, f2) <= 150) form = f2; }
+    }
+    return form;
+  }
+
+  function drumEvents(sp, pat, bars, fillPat, vm) {
+    var p = sp.drumPats[pat], pb = p.total / sp.bar, out = [];
+    for (var b = 0; b < bars; b++) {
+      var src = p, sb = b % pb;
+      if (fillPat && b === bars - 1) { src = sp.drumPats[fillPat]; sb = 0; }
+      src.events.forEach(function (e) {
+        var eb = Math.floor(e.s / sp.bar);
+        if (eb === sb) out.push({ ch: 'noi', s: b * sp.bar + e.s - eb * sp.bar, len: e.len, drum: e.drum, vm: vm });
+      });
+    }
+    return out;
+  }
+  function chordEvents(ch, chords, pattern, oct, extra) {
+    return parse(fill(chords, pattern, oct), 'p50').events.map(function (e) {
+      var o = { ch: ch, s: e.s, len: e.len, midi: e.midi };
+      for (var key in extra) o[key] = extra[key];
+      return o;
+    });
+  }
+  function chordAt(sec, sp, s) { return sec.ch[Math.min(sec.ch.length - 1, Math.floor(s / sp.bar))]; }
+
+  function buildSection(sp, name, rng, k, last) {
+    var sec = sp.secs[name], bar = sp.bar, bars = sec.bars, ev = [];
+    var canon = k === 0 && name === 'A';
+    if (sec.kind === 'rest') { // a soft breath between passes: low tonic, one chime, then silence
+      var tonic = chordTones(sec.ch[0], 2)[0], top = chordTones(sec.ch[0], 5);
+      ev.push({ ch: 'tri', s: 0, len: bar + sp.beat * 2, midi: tonic, vm: 0.55 });
+      ev.push({ ch: 'p1', s: 0, len: sp.beat * 2, midi: top[0], w: 'p12', vm: 0.4 });
+      ev.push({ ch: 'p1', s: sp.beat * 2, len: sp.beat * 2, midi: top[2], w: 'p12', vm: 0.3 });
+      if (rng() < 0.5) ev.push({ ch: 'p1', s: sp.beat * 4, len: sp.beat * 2, midi: top[1], w: 'p12', vm: 0.22 });
+      return { events: ev, total: bars * bar };
+    }
+    var brk = sec.kind === 'break';
+    // drums
+    var groove = brk ? sp.brk : canon ? sp.grooves[0] : pick(rng, sp.grooves);
+    var fillPat = !brk && (canon || last || rng() < 0.65) ? (canon ? sp.fills[0] : pick(rng, sp.fills)) : null;
+    ev = ev.concat(drumEvents(sp, groove, bars, fillPat, brk ? 0.8 : 1));
+    // bass
+    var bpat = brk || canon ? sp.bass[0] : pick(rng, sp.bass);
+    ev = ev.concat(chordEvents('tri', sec.ch, bpat, sp.bassOct, {}));
+    if (!sec.mel) {
+      // intro / breakdown: second pulse arpeggiates, lead adds a sparse high figure some of the time
+      ev = ev.concat(chordEvents('p2', sec.ch, brk ? sp.arps[0] : pick(rng, sp.arps), sp.arpOct, { vm: brk ? 0.8 : 1 }));
+      if (brk ? rng() < 0.6 : (k > 0 && rng() < 0.4)) {
+        var fig = sp.bar === 6 ? '0+:3 2:3' : pick(rng, ['0+:4 2:4 1+:4 2:4', '2:4 0+:8 1+:4', '0+:8 2:8']);
+        ev = ev.concat(chordEvents('p1', sec.ch, fig, sp.arpOct, { w: 'p12', vm: 0.55 }));
+      }
+      return { events: ev, total: bars * bar };
+    }
+    // lead melody
+    var duty = canon ? sp.duties[0] : pick(rng, sp.duties);
+    var mel = sec.mel.map(function (e) { return { s: e.s, len: e.len, midi: e.midi }; });
+    var lo = Math.min.apply(null, mel.map(function (e) { return e.midi; }));
+    var hi = Math.max.apply(null, mel.map(function (e) { return e.midi; }));
+    if (!canon && rng() < 0.15) {
+      var sh = hi + 12 <= 88 ? 12 : lo - 12 >= 60 ? -12 : 0;
+      mel.forEach(function (e) { e.midi += sh; });
+    }
+    var orn = canon ? 0 : pick(rng, [0, 0.12, 0.25]);
+    var lead = [];
+    mel.forEach(function (e) {
+      var sTones = notesIn(chordScale(sp, chordAt(sec, sp, e.s)), 36, 100), i = sTones.indexOf(e.midi);
+      if (orn && e.len >= 4 && i > 0 && i + 1 < sTones.length && rng() < orn) {
+        if (rng() < 0.5) { // appoggiatura from the upper neighbour
+          lead.push({ s: e.s, len: 1, midi: sTones[i + 1] });
+          lead.push({ s: e.s + 1, len: e.len - 1, midi: e.midi });
+        } else { // lower mordent
+          lead.push({ s: e.s, len: 1, midi: e.midi });
+          lead.push({ s: e.s + 1, len: 1, midi: sTones[i - 1] });
+          lead.push({ s: e.s + 2, len: e.len - 2, midi: e.midi });
+        }
+      } else lead.push(e);
+    });
+    lead.forEach(function (e) { ev.push({ ch: 'p1', s: e.s, len: e.len, midi: e.midi, w: duty }); });
+    // second voice
+    var mode = canon ? sp.p2modes[0] : sec.alt && rng() < 0.5 ? (sp.echo ? 'counter' : 'harm') : pick(rng, sp.p2modes);
+    var total = bars * bar;
+    if (mode === 'arp') {
+      ev = ev.concat(chordEvents('p2', sec.ch, canon ? sp.arps[0] : pick(rng, sp.arps), sp.arpOct + (rng() < 0.2 ? 1 : 0), {}));
+    } else if (mode === 'echo') {
+      lead.forEach(function (e) {
+        if (e.s + sp.echo < total) ev.push({ ch: 'p2', s: e.s + sp.echo, len: e.len, midi: e.midi, w: sp.p2.w });
+      });
+    } else if (mode === 'double') {
+      lead.forEach(function (e) { ev.push({ ch: 'p2', s: e.s, len: e.len, midi: e.midi - 12, w: pick(rng, ['p12', 'p25']), vm: 0.85 }); });
+    } else if (mode === 'harm') {
+      lead.forEach(function (e) {
+        var ct = notesIn(chordPcs(chordAt(sec, sp, e.s)), e.midi - 9, e.midi - 3);
+        if (ct.length) ev.push({ ch: 'p2', s: e.s, len: e.len, midi: ct[ct.length - 1], vm: 0.9 });
+      });
+    } else { // counter: half-bar chord tones moving smoothly under the tune
+      var half = bar / 2, prev = null;
+      for (var s = 0; s < total; s += half) {
+        var c = chordAt(sec, sp, s), ts = notesIn(chordPcs(c), 55, 72);
+        var under = lead.filter(function (e) { return e.s <= s && e.s + e.len > s; })[0];
+        if (under) ts = ts.filter(function (m) { return m < under.midi - 2; });
+        if (!ts.length) continue;
+        var m = prev === null ? ts[ts.length - 1] : nearest(ts, prev + (rng() < 0.5 ? -1 : 1));
+        ev.push({ ch: 'p2', s: s, len: half, midi: m, vm: sp.echo ? 1.4 : 0.9, gate: 0.95 });
+        prev = m;
+      }
+    }
+    return { events: ev, total: total };
+  }
+
+  var CH_ORDER = { p1: 0, p2: 1, tri: 2, noi: 3 };
+  function buildPass(sp, k) {
+    var rng = mulberry((hashStr(sp.name) ^ Math.imul(k + 1, 0x9E3779B1)) >>> 0);
+    var form = arrange(sp, k, rng), events = [], s0 = 0;
+    form.forEach(function (n, i) {
+      var sec = buildSection(sp, n, rng, k, i === form.length - 1);
+      sec.events.forEach(function (e) { e.s += s0; events.push(e); });
+      s0 += sec.total;
+    });
+    events.sort(function (a, b) { return a.s - b.s || CH_ORDER[a.ch] - CH_ORDER[b.ch]; });
+    return { events: events, total: s0, form: form, seconds: s0 * sp.stepDur };
+  }
+
+  var T = {};
   // VICTORY - short C major fanfare, plays once.
   T.victory = {
     bpm: 132, spb: 4, loop: false,
@@ -249,42 +606,25 @@
     noi: { v: 0.1, seq: 'r:24 k:4 r:12' }
   };
 
-  // Compile tracks into a merged, time-sorted event list.
+  // Compile one-shot jingles into a merged, time-sorted event list.
   var CHANNELS = ['p1', 'p2', 'tri', 'noi'];
   function compile(name, def) {
     var parsed = {}, total = 0;
     CHANNELS.forEach(function (c) {
-      var cd = def[c];
-      if (!cd || cd.echo) return;
-      parsed[c] = parse(cd.seq.replace(/\|/g, ' '), cd.w || 'p50');
+      parsed[c] = parse(def[c].seq.replace(/\|/g, ' '), def[c].w || 'p50');
       total = Math.max(total, parsed[c].total);
     });
-    CHANNELS.forEach(function (c) {
-      var cd = def[c];
-      if (!cd || !cd.echo) return;
-      var src = parsed[cd.echo.of], d = cd.echo.delay;
-      parsed[c] = {
-        total: src.total,
-        events: src.events.map(function (e) {
-          var s = e.s + d;
-          if (def.loop) s %= total; else if (s >= total) return null;
-          return { s: s, len: e.len, midi: e.midi, drum: e.drum, w: cd.w || e.w };
-        }).filter(Boolean)
-      };
-    });
     var all = [];
-    CHANNELS.forEach(function (c) {
-      if (!parsed[c]) return;
-      parsed[c].events.forEach(function (e) { e.ch = c; all.push(e); });
-    });
+    CHANNELS.forEach(function (c) { parsed[c].events.forEach(function (e) { e.ch = c; all.push(e); }); });
     all.sort(function (a, b) { return a.s - b.s; });
     var stepDur = 60 / def.bpm / def.spb;
-    var totals = {};
-    CHANNELS.forEach(function (c) { if (parsed[c]) totals[c] = parsed[c].total; });
-    return { name: name, def: def, events: all, total: total, stepDur: stepDur,
-      seconds: total * stepDur, loop: !!def.loop, totals: totals };
+    return { name: name, def: def, events: all, total: total, stepDur: stepDur, seconds: total * stepDur, loop: false };
   }
   var TRACKS = {};
+  Object.keys(SONGS).forEach(function (k) {
+    var sp = SONGS[k], p0 = buildPass(sp, 0);
+    TRACKS[k] = { name: k, def: sp, song: sp, loop: true, stepDur: sp.stepDur, total: p0.total, seconds: p0.seconds, first: p0 };
+  });
   Object.keys(T).forEach(function (k) { TRACKS[k] = compile(k, T[k]); });
 
   // ---------------------------------------------------------------- audio rig (per context)
@@ -417,39 +757,44 @@
   }
 
   function playEvent(r, track, e, t, dest) {
-    var cd = track.def[e.ch], dur = e.len * track.stepDur;
-    if (e.ch === 'noi') { drum(r, e.drum, t, cd.v, dest); return; }
+    var cd = track.def[e.ch], dur = e.len * track.stepDur, v = cd.v * (e.vm || 1);
+    if (e.ch === 'noi') { drum(r, e.drum, t, v, dest); return; }
     if (e.ch === 'tri') {
-      tone(r, { t: t, midi: e.midi, dur: dur * (cd.gate || 0.9), w: 'tri', v: cd.v, rel: 0.015 }, dest);
+      tone(r, { t: t, midi: e.midi, dur: dur * (e.gate || cd.gate || 0.9), w: 'tri', v: v, rel: 0.015 }, dest);
       return;
     }
-    tone(r, { t: t, midi: e.midi, dur: dur * (cd.gate || 0.9), w: e.w, v: cd.v,
+    tone(r, { t: t, midi: e.midi, dur: dur * (e.gate || cd.gate || 0.9), w: e.w || cd.w, v: v,
       sus: cd.sus, dtc: cd.dtc, rel: 0.04, vib: cd.vib }, dest);
   }
 
   // A running track: events are scheduled up to `until` seconds of AudioContext time.
-  function Player(r, track, startTime, dest) {
-    this.r = r; this.track = track; this.start = startTime; this.dest = dest;
-    this.i = 0; this.k = 0; this.done = false;
+  // Looping songs build a freshly varied pass each time round (pass k is seeded by the track and k).
+  // silent(): when true (music muted) the timeline advances but no voices are created.
+  function Player(r, track, startTime, dest, silent) {
+    this.r = r; this.track = track; this.start = startTime; this.dest = dest; this.silent = silent || null;
+    this.i = 0; this.k = 0; this.base = 0; this.done = false;
+    this.pass = track.loop ? track.first : { events: track.events, total: track.total };
   }
   Player.prototype.timeOf = function () {
-    var tr = this.track;
-    return this.start + (this.k * tr.total + tr.events[this.i].s) * tr.stepDur;
+    return this.start + (this.base + this.pass.events[this.i].s) * this.track.stepDur;
   };
   Player.prototype.schedule = function (until, now) {
     var tr = this.track;
-    if (this.done || !tr.events.length) return;
+    if (this.done || !this.pass.events.length) return;
     // If we fell behind (throttled timers etc.), slide the timeline forward instead of bursting notes.
     if (now !== undefined) {
       var late = now - this.timeOf();
       if (late > 0.02) this.start += late + 0.05;
     }
-    var guard = 0;
+    var guard = 0, mute = this.silent && this.silent();
     while (!this.done && this.timeOf() < until && guard++ < 50000) {
-      playEvent(this.r, tr, tr.events[this.i], this.timeOf(), this.dest);
+      if (!mute) playEvent(this.r, tr, this.pass.events[this.i], this.timeOf(), this.dest);
       this.i++;
-      if (this.i >= tr.events.length) {
-        if (tr.loop) { this.i = 0; this.k++; } else this.done = true;
+      if (this.i >= this.pass.events.length) {
+        if (tr.loop) {
+          this.base += this.pass.total; this.k++; this.i = 0;
+          this.pass = buildPass(tr.song, this.k);
+        } else this.done = true;
       }
     }
   };
@@ -557,9 +902,10 @@
   var ctx = null, rig = null, timer = null;
   var current = null;     // {name, player, bus}
   var wanted = null;      // track name requested (also remembered before unlock)
-  var muted = false, volume = 0.7;
+  var muted = false, volume = 0.7, musicMuted = false, MUSIC_GAIN = 0.55;
 
   try { muted = localStorage.getItem('cq-muted') === '1'; } catch (e) { /* storage unavailable */ }
+  try { musicMuted = localStorage.getItem('cq-music-muted') === '1'; } catch (e) { /* storage unavailable */ }
   try {
     var sv = localStorage.getItem('cq-volume');
     if (sv !== null && isFinite(+sv)) volume = Math.min(1, Math.max(0, +sv));
@@ -572,7 +918,12 @@
     g.cancelScheduledValues(now);
     g.setValueAtTime(g.value, now);
     g.setTargetAtTime(target, now, 0.03);
+    var mg = rig.music.gain;
+    mg.cancelScheduledValues(now);
+    mg.setValueAtTime(mg.value, now);
+    mg.setTargetAtTime(musicMuted ? 0 : MUSIC_GAIN, now, 0.05);
   }
+  function isMusicMuted() { return musicMuted; }
 
   function tick() {
     if (!ctx || ctx.state !== 'running') return;
@@ -606,7 +957,7 @@
     var startAt = now + (fadeOld ? 0.25 : 0.06);
     bus.gain.setValueAtTime(0, now);
     bus.gain.linearRampToValueAtTime(1, startAt + 0.02);
-    current = { name: wanted, bus: bus, player: new Player(rig, TRACKS[wanted], startAt, bus) };
+    current = { name: wanted, bus: bus, player: new Player(rig, TRACKS[wanted], startAt, bus, isMusicMuted) };
     tick();
   }
 
@@ -654,6 +1005,7 @@
           ctx = new AC();
           rig = makeRig(ctx);
           rig.master.gain.value = muted ? 0 : volume;
+          rig.music.gain.value = musicMuted ? 0 : MUSIC_GAIN;
           // iOS-style unlock: play one silent sample inside the gesture.
           var b = ctx.createBufferSource();
           b.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
@@ -691,6 +1043,12 @@
       try { localStorage.setItem('cq-muted', muted ? '1' : '0'); } catch (e) { /* ignore */ }
       try { applyGain(); } catch (e) { /* ignore */ }
     },
+    // Music-only mute: songs go silent (and stop creating voices) while sound effects keep playing.
+    setMusicMuted: function (b) {
+      musicMuted = !!b;
+      try { localStorage.setItem('cq-music-muted', musicMuted ? '1' : '0'); } catch (e) { /* ignore */ }
+      try { applyGain(); } catch (e) { /* ignore */ }
+    },
     setVolume: function (v) {
       v = +v;
       if (!isFinite(v)) return;
@@ -704,11 +1062,22 @@
     _sfxNames: Object.keys(SFX),
     _trackInfo: function (name) {
       var tr = TRACKS[name];
-      return tr ? { seconds: tr.seconds, steps: tr.total, totals: tr.totals, loop: tr.loop, events: tr.events.length } : null;
+      if (!tr) return null;
+      if (!tr.loop) return { seconds: tr.seconds, steps: tr.total, loop: false, events: tr.events.length };
+      return { seconds: tr.seconds, steps: tr.total, loop: true, events: tr.first.events.length, form: tr.first.form };
+    },
+    // Pass k of a looping song: {seconds, form, events:[[step, channel, midi|drum, len, duty, volMul]]}
+    _pass: function (name, k) {
+      var tr = TRACKS[name];
+      if (!tr || !tr.loop) return null;
+      var p = k === 0 ? tr.first : buildPass(tr.song, k);
+      return { seconds: p.seconds, steps: p.total, form: p.form,
+        events: p.events.map(function (e) { return [e.s, e.ch, e.midi !== undefined && e.midi !== null ? e.midi : e.drum, e.len, e.w || '', e.vm || 1]; }) };
     },
     _state: function () {
       return { ctx: ctx ? ctx.state : 'none', track: current ? current.name : null, wanted: wanted,
-        activeVoices: activeVoices, timer: !!timer, muted: muted, volume: volume };
+        activeVoices: activeVoices, timer: !!timer, muted: muted, volume: volume, musicMuted: musicMuted,
+        musicGain: rig ? rig.music.gain.value : null, pass: current && current.player ? current.player.k : null };
     },
     // Render a track or sfx offline through the same master chain; resolves {peak, rms, seconds}.
     // kind: 'music' | 'sfx' (needed for 'castle', which is both); default prefers the track.
@@ -743,6 +1112,7 @@
     }
   };
   Object.defineProperty(AUDIO, 'muted', { get: function () { return muted; }, enumerable: true });
+  Object.defineProperty(AUDIO, 'musicMuted', { get: function () { return musicMuted; }, enumerable: true });
 
   globalThis.AUDIO = AUDIO;
 })();

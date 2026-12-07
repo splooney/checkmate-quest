@@ -34,6 +34,8 @@ const PALETTE = {
   v: '#be8ae6', // light purple
   V: '#7040a8', // purple
   x: '#3a2454', // dark purple
+  J: '#46446a', // cat fur mid-tone (Joey's charcoal/indigo rim)
+  j: '#d4f03c', // yellow-green cat eye (Joey)
 };
 
 function grid(w, h, fill = '.') {

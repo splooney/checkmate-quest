@@ -453,4 +453,61 @@ PORTRAITS.pawn_grunt = (() => {
   });
 })();
 
+
+// ---------- JOEY (big fluffy black cat) ----------
+PORTRAITS.joey = (() => {
+  const g = P();
+  // chest / body fluff
+  ell(g, 16, 33, 14, 9, 'K');
+  // head
+  ell(g, 16, 16, 12, 10, 'K');
+  // cheek fluff (jagged)
+  poly(g, [[5, 13], [1, 18], [4, 18], [1, 22], [5, 21], [3, 25], [9, 23], [8, 15]], 'K');
+  poly(g, [[27, 13], [31, 18], [28, 18], [31, 22], [27, 21], [29, 25], [23, 23], [24, 15]], 'K');
+  // ears
+  poly(g, [[4, 13], [6, 1], [14, 8]], 'K');
+  poly(g, [[28, 13], [26, 1], [18, 8]], 'K');
+  poly(g, [[6.5, 10], [7, 4], [11.5, 8]], 'x');
+  poly(g, [[25.5, 10], [25, 4], [20.5, 8]], 'x');
+  line(g, 8, 7, 9, 10, 'G'); line(g, 24, 7, 23, 10, 'G');
+  // mid-tone fur strands on forehead & cheeks
+  for (const [x, y] of [[12, 9], [13, 8], [16, 8], [16, 9], [19, 8], [20, 9], [10, 11], [22, 11]]) put(g, x, y, 'J');
+  // eyes: big almond, slightly lidded (smug)
+  for (const ex of [8, 19]) {
+    rect(g, ex, 14, ex + 4, 17, 'j');
+    put(g, ex, 14, 'K'); put(g, ex + 4, 14, 'K'); put(g, ex, 17, 'K'); put(g, ex + 4, 17, 'K');
+    for (let x = ex; x <= ex + 4; x++) put(g, x, 13, 'k');
+    for (let x = ex + 1; x <= ex + 3; x++) put(g, x, 14, 'k'); // heavy lid
+    rect(g, ex + 2, 15, ex + 2, 17, 'k'); // slit pupil
+    put(g, ex + 1, 15, 'w');
+    put(g, ex + 1, 18, 'J'); put(g, ex + 2, 18, 'J'); put(g, ex + 3, 18, 'J');
+  }
+  // nose + mouth (little smug smile)
+  rect(g, 15, 19, 16, 19, 'p'); put(g, 15, 20, 'p'); put(g, 16, 20, 'p');
+  put(g, 14, 19, 'p'); put(g, 17, 19, 'p');
+  put(g, 15, 21, 'k'); put(g, 16, 21, 'k');
+  put(g, 14, 22, 'k'); put(g, 13, 22, 'k'); put(g, 12, 21, 'k');
+  put(g, 17, 22, 'k'); put(g, 18, 22, 'k'); put(g, 19, 21, 'k');
+  // muzzle highlight
+  put(g, 13, 20, 'J'); put(g, 18, 20, 'J');
+  // chest fluff tufts
+  for (const [x, y] of [[13, 27], [14, 28], [16, 27], [17, 28], [19, 27], [15, 30], [18, 30], [11, 29], [21, 29], [12, 31], [20, 31]]) put(g, x, y, 'J');
+  return finish(g, (g2) => {
+    // whiskers
+    line(g2, 11, 20, 1, 18, 'l'); line(g2, 11, 21, 1, 22, 'l');
+    line(g2, 20, 20, 30, 18, 'l'); line(g2, 20, 21, 30, 22, 'l');
+    // rim light on the fur so the black cat reads on dark backgrounds
+    const rim = [];
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+      if (g2[y][x] !== 'K') continue;
+      const up = get(g2, x, y - 1), lf = get(g2, x - 1, y), rt = get(g2, x + 1, y);
+      if (up === 'k' || up === '.') rim.push([x, y, 'G']);
+      else if (lf === 'k' || rt === 'k') rim.push([x, y, 'J']);
+    }
+    for (const [x, y, c] of rim) g2[y][x] = c;
+    // bright tuft tips
+    for (const [x, y] of [[6, 2], [26, 2], [1, 18], [31, 18], [1, 22], [31, 22], [3, 25], [29, 25]]) if (g2[y][x] !== '.') g2[y][x] = 'g';
+  });
+})();
+
 module.exports = PORTRAITS;

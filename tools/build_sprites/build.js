@@ -76,6 +76,47 @@ const ui = {
     'kkkkkkkk',
     '........',
   ],
+  // --- Joey the cat items ---
+  fish: [
+    '........',
+    '.kkkk.kk',
+    'kccCCkck',
+    'kkkCCCCk',
+    'kCCCuuCk',
+    '.kuuukuk',
+    '..kkk.kk',
+    '........',
+  ],
+  yarn: [
+    '..kkkk..',
+    '.krrrRk.',
+    'krwrRrRk',
+    'krrRrrRk',
+    'kRrrRrRk',
+    'krRrrRRk',
+    '.kRRRRkr',
+    '..kkkk.r',
+  ],
+  life: [
+    '.k....k.',
+    'krk..krk',
+    'krrkkrRk',
+    'krwrrrRk',
+    'krrrrrRk',
+    '.krrrRk.',
+    '..krRk..',
+    '...kk...',
+  ],
+  paw: [
+    '..wlwl..',
+    '..wlwl..',
+    'wl....wl',
+    'wl.ww.wl',
+    '..wwwl..',
+    '.wwwwwl.',
+    '.wwwwll.',
+    '..llll..',
+  ],
 };
 // key: fix the hole (transparent) -- '.' inside is fine (transparent bg)
 
