@@ -35,11 +35,11 @@
         '#________#',
         '#_cc_____#',
         '#_cc_____#',
-        '#________#',
+        '#________c',
         '#________#',
         '####c#####'
       ]),
-      warps: [{ x: 4, y: 6, to: 'village', tx: 4, ty: 5, dir: 'down' }],
+      warps: [{ x: 4, y: 6, to: 'village', tx: 4, ty: 5, dir: 'down' }, { x: 9, y: 4, to: 'trophy', tx: 1, ty: 3, dir: 'right' }],
       npcs: [
         { id: 'mom', sprite: 'mom', x: 6, y: 2, dir: 'down', name: 'Mom', gift: { owl: 2, scroll: 2, coins: 50, fish: 1, yarn: 1, life: 1 },
           giftText: ['Kit! You are up at last.', 'The Black King Vorlund has stolen the crown of Rankfall and frozen every clock in the land.',
@@ -48,7 +48,35 @@
             'And take Joey with you. That big fluffy furball would follow you anyway.',
             'He brought his own tricks: a Fish Treat, a Yarn Ball and a Ninth Life. Tap the Joey button in a battle to use them.',
             'Elder Rowan waits by the north road. Play him first, he will teach you.'],
-          talk: ['Rest at the inn whenever you need. Your progress is kept there.', 'Be brave, but think before every move!'] }
+          talk: ['Rest at the inn whenever you need. Your progress is kept there.', 'Your trophies go in the little room to the east. Joey keeps his costumes in there too.', 'Be brave, but think before every move!'] }
+      ]
+    },
+
+    trophy: {
+      name: 'Trophy room', music: 'village', theme: 'village',
+      rows: room([
+        '#t########t#',
+        '#__________#',
+        '#__________#',
+        'c__________#',
+        '#__________#',
+        '#__________#',
+        '############'
+      ]),
+      warps: [{ x: 0, y: 3, to: 'home', tx: 8, ty: 4, dir: 'left' }],
+      npcs: [],
+      objs: [
+        { type: 'trophy', id: 'tr_elder', of: 'elder', tile: 'trophy_gold', x: 2, y: 1, what: 'a gold cup for Kit\'s very first win' },
+        { type: 'trophy', id: 'tr_thornwick', of: 'thornwick', tile: 'shard', x: 3, y: 1, what: 'the Crown Shard won from' },
+        { type: 'trophy', id: 'tr_brine', of: 'brine', tile: 'shard', x: 4, y: 1, what: 'the Crown Shard won from' },
+        { type: 'trophy', id: 'tr_glacia', of: 'glacia', tile: 'shard', x: 5, y: 1, what: 'the Crown Shard won from' },
+        { type: 'trophy', id: 'tr_vorlund', of: 'vorlund', tile: 'crown_case', x: 6, y: 1, what: 'the true crown of Rankfall, taken back from' },
+        { type: 'trophy', id: 'tr_ginger', of: 'ginger', tile: 'trophy_cat', x: 7, y: 1, what: 'Joey\'s paw cup for beating' },
+        { type: 'trophy', id: 'tr_sardine', of: 'sardine', tile: 'trophy_cat', x: 8, y: 1, what: 'Joey\'s paw cup for beating' },
+        { type: 'trophy', id: 'tr_snowpaw', of: 'snowpaw', tile: 'trophy_cat', x: 9, y: 1, what: 'Joey\'s paw cup for beating' },
+        { type: 'trophy', id: 'tr_mittens', of: 'mittens', tile: 'trophy_cat', x: 10, y: 1, what: 'Joey\'s paw cup for beating' },
+        { type: 'records', id: 'records', x: 1, y: 5 },
+        { type: 'wardrobe', id: 'wardrobe', x: 10, y: 5 }
       ]
     },
 
@@ -97,7 +125,7 @@
             intro: ['Hey! I just learned chess. Play me!'], win: ['Aww. You are really good.'], lose: ['I won! I WON!'] }),
           talk: ['One day I will beat the Black King myself.'] },
         { id: 'ginger', sprite: 'cat_ginger', x: 22, y: 14, dir: 'left', name: 'Ginger',
-          trainer: T({ name: 'Ginger', title: 'Alley cat', portrait: 'cat_ginger', elo: 300, joey: 1, reward: 30, prize: { fish: 1 },
+          trainer: T({ name: 'Ginger', title: 'Alley cat', portrait: 'cat_ginger', elo: 300, joey: 1, costume: 'bandana', reward: 30, prize: { fish: 1 },
             intro: ['Ginger the alley cat ignores Kit completely and stares at Joey.', 'Mrrrow! This is MY street, fluffball. Chess for it!'],
             win: ['Hmph. Fine. The street is yours, big guy.', 'Ginger drops a Fish Treat and stalks off, tail high.'], lose: ['Ginger yawns. Come back when you are less fluffy.'], quips: { hurt: ['Mrrow!', 'Hsss!', 'My whiskers!'], good: ['Purrfect.', 'Nyah nyah!', 'Got your mouse!'] } }),
           talk: ['Ginger washes a paw and pretends not to see you.'] },
@@ -292,7 +320,7 @@
             intro: ['Land ho! And a challenger! I will take white.'], win: ['Ye sail a fine game.'], lose: ['Spotted yer blunder from the crow\'s nest!'] }),
           talk: ['From up here I can see Frostpeak to the west.'] },
         { id: 'sardine', sprite: 'cat_sardine', x: 18, y: 7, dir: 'down', name: 'Sardine',
-          trainer: T({ name: 'Sardine', title: 'Harbor cat', portrait: 'cat_sardine', elo: 1000, joey: 1, reward: 80, prize: { fish: 2 },
+          trainer: T({ name: 'Sardine', title: 'Harbor cat', portrait: 'cat_sardine', elo: 1000, joey: 1, costume: 'sailor', reward: 80, prize: { fish: 2 },
             intro: ['A salty grey cat in a sailor scarf hops off a barrel and squares up to Joey.', 'Ahoy, landcat. Best fish on the docks goes to the winner!'],
             win: ['Arr... ye play like a true sea-cat.', 'Sardine slides two Fish Treats over to Joey.'], lose: ['Back to yer cushion, landcat!'], quips: { hurt: ['Mrrow!', 'Hsss!', 'My whiskers!'], good: ['Purrfect.', 'Nyah nyah!', 'Got your mouse!'] } }),
           talk: ['Sardine is napping in a coil of rope.'] },
@@ -390,7 +418,7 @@
             win: ['Perhaps... you are the one. Go.'], lose: ['Not yet, young one.'] }),
           talk: ['Free us all, hero.'] },
         { id: 'snowpaw', sprite: 'cat_snowpaw', x: 14, y: 1, dir: 'left', name: 'Snowpaw',
-          trainer: T({ name: 'Snowpaw', title: 'Mountain cat', portrait: 'cat_snowpaw', elo: 1500, joey: 1, reward: 120, prize: { fish: 1, life: 1 },
+          trainer: T({ name: 'Snowpaw', title: 'Mountain cat', portrait: 'cat_snowpaw', elo: 1500, joey: 1, costume: 'scarf', reward: 120, prize: { fish: 1, life: 1 },
             intro: ['A white cat appears out of the snow. You did not see her until she blinked.', 'Snowpaw circles Joey slowly. Prrr. Your fur is very... dark. Let us play.'],
             win: ['You are warmer than you look, black cat.', 'Snowpaw leaves a Fish Treat and a Ninth Life in the snow.'], lose: ['Snowpaw vanishes back into the white.'], quips: { hurt: ['Mrrow!', 'Hsss!', 'My whiskers!'], good: ['Purrfect.', 'Nyah nyah!', 'Got your mouse!'] } }),
           talk: ['Snowpaw is almost invisible against the snow.'] },
@@ -442,7 +470,7 @@
             intro: ['The King foresaw you. I am his last warning.'], win: ['Then go, and see what he becomes.'], lose: ['As foreseen.'] }),
           talk: ['His Majesty never resigns.'] },
         { id: 'mittens', sprite: 'cat_mittens', x: 18, y: 12, dir: 'left', name: 'Lord Mittens',
-          trainer: T({ name: 'Lord Mittens', title: "The King's cat", portrait: 'cat_mittens', elo: 2000, joey: 1, reward: 200, prize: { fish: 2, yarn: 1, life: 1 },
+          trainer: T({ name: 'Lord Mittens', title: "The King's cat", portrait: 'cat_mittens', elo: 2000, joey: 1, costume: 'crown', reward: 200, prize: { fish: 2, yarn: 1, life: 1 },
             intro: ['A pampered cream cat on a velvet cushion opens one eye.', 'A common house cat, in MY castle? Hmph. I shall checkmate you before my nap.'],
             win: ['Impossible! Defeated by a... fluffy commoner.', 'Lord Mittens sulks and kicks his treasure off the cushion.'], lose: ['Begone, peasant cat.'], quips: { hurt: ['Mrrow!', 'Hsss!', 'My whiskers!'], good: ['Purrfect.', 'Nyah nyah!', 'Got your mouse!'] } }),
           talk: ['Lord Mittens pretends you are not here. Very royal.'] },
@@ -477,7 +505,14 @@
   const BASE_ELO = [250, 2600];
   const START = { map: 'home', x: 4, y: 4, dir: 'up' };
   const CROWNS_NEEDED = 3;
+  // Joey's costumes, won from the rival cats (sprites: SPRITES.costumes[id])
+  const COSTUMES = {
+    bandana: { name: 'Red Bandana', from: 'Ginger', line: 'A red bandana with white dots. Very street-cat.' },
+    sailor: { name: 'Sailor Hat', from: 'Sardine', line: 'A little white sailor hat. Ahoy, Captain Joey!' },
+    scarf: { name: 'Winter Scarf', from: 'Snowpaw', line: 'A cosy striped scarf. Floof plus scarf: maximum warmth.' },
+    crown: { name: 'Cat Crown', from: 'Lord Mittens', line: 'A gold crown with a red gem. All hail King Joey.' }
+  };
 
-  globalThis.WORLD = { LEGEND, THEMES, MAPS, SHOP, START, CROWNS_NEEDED, DIFFICULTY, BASE_ELO };
+  globalThis.WORLD = { LEGEND, THEMES, MAPS, SHOP, START, CROWNS_NEEDED, COSTUMES, DIFFICULTY, BASE_ELO };
   if (typeof module !== 'undefined') module.exports = globalThis.WORLD;
 })();

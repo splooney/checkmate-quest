@@ -127,6 +127,7 @@ const SPRITES = {
   pieces: require('./pieces'),
   portraits: require('./portraits'),
   ui,
+  costumes: require('./costumes'),
 };
 delete SPRITES.pieces.SHAPES;
 
@@ -153,6 +154,14 @@ for (const [n, c] of Object.entries(SPRITES.chars)) for (const d of ['down', 'up
 for (const [n, p] of Object.entries(SPRITES.pieces)) v(`pieces.${n}`, p, 16, 16);
 for (const [n, p] of Object.entries(SPRITES.portraits)) v(`portraits.${n}`, p, 32, 32);
 for (const [n, p] of Object.entries(SPRITES.ui)) v(`ui.${n}`, p, 8, 8);
+for (const [n, c] of Object.entries(SPRITES.costumes)) {
+  for (const set of ['walk', 'sit']) for (const d of ['down', 'up', 'left', 'right']) {
+    if (!c[set] || !c[set][d] || c[set][d].length !== 2) errors.push(`costumes.${n}.${set}.${d}: need 2 frames`);
+    else c[set][d].forEach((f, i) => v(`costumes.${n}.${set}.${d}[${i}]`, f, 16, 16));
+  }
+  v(`costumes.${n}.portrait`, c.portrait, 32, 32);
+  v(`costumes.${n}.icon`, c.icon, 8, 8);
+}
 
 const REQUIRED = {
   tiles: 'grass grass2 flowers path sand water water2 tree pine rock bush fence wall wall_top floor carpet checker roof roof_blue house_wall window door castle_door bridge sign chest chest_open stairs torch pillar throne cave snow ice_tree lava dark_floor statue',
@@ -193,6 +202,23 @@ for (const [n, c] of Object.entries(SPRITES.chars)) {
     for (const f of c[d]) out += `        ${arr(f, '        ')},\n`;
     out += '      ],\n';
   }
+  out += '    },\n';
+}
+out += '  },\n';
+out += '  costumes: {\n';
+for (const [n, c] of Object.entries(SPRITES.costumes)) {
+  out += `    ${n}: {\n`;
+  for (const set of ['walk', 'sit']) {
+    out += `      ${set}: {\n`;
+    for (const d of ['down', 'up', 'left', 'right']) {
+      out += `        ${d}: [\n`;
+      for (const f of c[set][d]) out += `          ${arr(f, '          ')},\n`;
+      out += '        ],\n';
+    }
+    out += '      },\n';
+  }
+  out += `      portrait: ${arr(c.portrait, '      ')},\n`;
+  out += `      icon: ${arr(c.icon, '      ')},\n`;
   out += '    },\n';
 }
 out += '  },\n';

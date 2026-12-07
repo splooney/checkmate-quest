@@ -45,12 +45,43 @@ function charImg(name, dir, f) {
   const fr = ch && ch[dir] ? ch[dir][f] || ch[dir][0] : null;
   return spr(fr, 'c:' + name + dir + f);
 }
+// Joey's costume layers (drawn on top of his sprite / portrait)
+function costumeImg(kind, dir, f) {
+  const c = S.costume && SP.costumes && SP.costumes[S.costume]; if (!c) return null;
+  if (kind === 'portrait') return c.portrait ? spr(c.portrait, 'C:' + S.costume) : null;
+  const k = c[kind], fr = k && k[dir] ? k[dir][f] || k[dir][0] : null;
+  return fr ? spr(fr, 'c:' + S.costume + kind + dir + f) : null;
+}
+async function wardrobe() {
+  if (!S.joey) { await say('An empty wardrobe, sized for a very fluffy cat.'); return; }
+  const ids = Object.keys(WD.COSTUMES);
+  if (!S.costumes.length) { await say(["Joey's wardrobe. It is empty for now.", 'Beat the rival cats with Joey to win him costumes: ' + ids.map((k) => `${WD.COSTUMES[k].from} has the ${WD.COSTUMES[k].name}`).join(', ') + '.']); return; }
+  const own = ids.filter((k) => S.costumes.includes(k));
+  const items = own.map((k) => ({ label: (S.costume === k ? '> ' : '') + WD.COSTUMES[k].name, note: WD.COSTUMES[k].line }))
+    .concat([{ label: (S.costume ? '' : '> ') + 'No costume', note: 'Just the floof.' }, { label: 'Close' }]);
+  dlg.classList.remove('hide'); dlgText.textContent = `Joey's wardrobe: ${own.length} of ${ids.length} costumes. What should Joey wear?`; dlgMore.classList.add('hide'); dlgName.classList.add('hide');
+  const r = await menu(items); dlg.classList.add('hide');
+  if (r < 0 || r === items.length - 1) return;
+  S.costume = r < own.length ? own[r] : null; save(); joeyHeart = frame + 90; AU.sfx('item');
+  await say(S.costume ? `Joey is wearing the ${WD.COSTUMES[S.costume].name}. He looks very pleased with himself.` : 'Joey shakes out his fur. Back to plain floof.');
+}
+async function recordsBoard() {
+  const all = Object.values(WD.MAPS).flatMap((m) => m.npcs || []).filter((n) => n.trainer), beat = all.filter((n) => S.flags['t:' + n.id]);
+  const riddles = Object.values(WD.MAPS).flatMap((m) => (m.objs || []).filter((o) => o.type === 'riddle')), solved = riddles.filter((o) => S.flags['r:' + o.id]);
+  const cats = all.filter((n) => n.trainer.joey);
+  await say([`KIT'S RECORDS. Kit's rating now: ${S.elo}. Best ever: ${Math.max(S.best.elo, S.elo)}.`, `Joey's rating now: ${S.joeyElo}. Best ever: ${Math.max(S.best.joeyElo, S.joeyElo)}.`,
+    `Battles won: ${S.wins}. Lost: ${S.losses}. Opponents beaten: ${beat.length} of ${all.length}.`,
+    `Crown shards: ${S.crowns} of ${WD.CROWNS_NEEDED}. Rival cats beaten: ${cats.filter((n) => S.flags['t:' + n.id]).length} of ${cats.length}.`,
+    `Riddle stones solved: ${solved.length} of ${riddles.length}. Joey's costumes: ${S.costumes.length} of ${Object.keys(WD.COSTUMES).length}. Coins: ${S.coins}.`]);
+}
+function findDef(id) { for (const m of Object.values(WD.MAPS)) { const d = (m.npcs || []).find((n) => n.id === id); if (d) return d; } return null; }
 const urlCache = new Map();
 const imgURL = (c, k) => { if (!urlCache.has(k)) urlCache.set(k, c.toDataURL()); return urlCache.get(k); };
 
 // ---------- state ----------
 const fresh = () => ({ map: WD.START.map, x: WD.START.x, y: WD.START.y, dir: WD.START.dir, flags: {}, coins: 0,
-  items: { owl: 0, scroll: 0, fish: 0, yarn: 0, life: 0 }, crowns: 0, elo: 400, joeyElo: 300, diff: 'intermediate', wins: 0, losses: 0, entry: { map: WD.START.map, x: WD.START.x, y: WD.START.y, dir: 'up' }, done: 0 });
+  items: { owl: 0, scroll: 0, fish: 0, yarn: 0, life: 0 }, crowns: 0, elo: 400, joeyElo: 300, diff: 'intermediate', wins: 0, losses: 0, entry: { map: WD.START.map, x: WD.START.x, y: WD.START.y, dir: 'up' }, done: 0,
+  costumes: [], costume: null, trophies: {}, best: { elo: 400, joeyElo: 300 } });
 let S = fresh();
 const SAVE_KEY = 'cq-save';
 const diffOf = () => WD.DIFFICULTY.find((d) => d.key === S.diff) || WD.DIFFICULTY[1];
@@ -429,6 +460,17 @@ async function shop(d) {
 }
 async function useObj(o) {
   if (o.type === 'sign') { await say(o.text); return; }
+  if (o.type === 'trophy') {
+    const d = findDef(o.of), nm = d ? d.name : '???', tr = S.trophies[o.of];
+    if (!S.flags['t:' + o.of]) { await say(o.of === 'elder' ? 'An empty pedestal. A place for your first win.' : 'An empty pedestal. Something important belongs here...'); return; }
+    AU.sfx('select');
+    const t = d && d.trainer;
+    await say([o.of === 'elder' ? `It is ${o.what}, against ${nm}.` : `It is ${o.what} ${nm}${t && t.title ? ', ' + t.title : ''}.`,
+      tr ? `${t && t.joey ? 'Joey' : 'Kit'} won it with a rating of ${tr.elo}, on ${(WD.DIFFICULTY.find((q) => q.key === tr.diff) || { name: '?' }).name} difficulty.` : 'It shines proudly.']);
+    return;
+  }
+  if (o.type === 'records') { await recordsBoard(); return; }
+  if (o.type === 'wardrobe') { await wardrobe(); return; }
   if (o.type === 'chest') {
     if (S.flags['c:' + o.id]) { await say('The chest is empty.'); return; }
     S.flags['c:' + o.id] = 1; AU.sfx('item'); give(o.give); save();
@@ -495,9 +537,17 @@ async function challenge(n) {
   const dElo = S[rk] - before, eloLine = `${who}'s rating: ${before} -> ${S[rk]} (${dElo >= 0 ? '+' : ''}${dElo}).`;
   if (res === 'win') {
     S.flags['t:' + d.id] = 1; S.wins++;
+    if (!S.trophies[d.id]) S.trophies[d.id] = { elo: before, diff: S.diff };
+    S.best[rk] = Math.max(S.best[rk] || 0, S[rk]);
     await say(t.win, t.name);
     give(Object.assign({ coins: t.reward }, t.prize || {})); AU.sfx('coin');
     await say([`${t.prize ? `Joey won ${itemText(Object.assign({ coins: t.reward }, t.prize))}!` : `Kit won ${t.reward} coins!`}`, eloLine]);
+    if (t.costume && !S.costumes.includes(t.costume)) {
+      const C = WD.COSTUMES[t.costume]; S.costumes.push(t.costume); joeyHeart = frame + 120; AU.sfx('item');
+      const r = await ask(`Joey won a costume: the ${C.name}! ${C.line} Put it on him now?`, null);
+      if (r === 0) { S.costume = t.costume; await say(`Joey wears the ${C.name} proudly. Mrrp!`); }
+      else await say('Kit hangs it in the wardrobe in the trophy room at home.');
+    }
     if (t.boss && !t.final) {
       S.crowns++; updHud(); AU.sfx('item');
       await say(`Kit received a Crown Shard! (${S.crowns} of ${WD.CROWNS_NEEDED})`);
@@ -531,6 +581,7 @@ async function openMenu() {
     const r = await menu([
       { label: 'Status', note: `Kit ${S.elo}, Joey ${S.joeyElo}. Crowns ${S.crowns}/${WD.CROWNS_NEEDED}. Wins ${S.wins}, losses ${S.losses}.` },
       { label: 'Items', note: `Owl x${S.items.owl}, Undo x${S.items.scroll}, Fish x${S.items.fish}, Yarn x${S.items.yarn}, Ninth Life x${S.items.life}. Coins ${S.coins}.` },
+      { label: "Joey's costume", note: S.costume ? `Wearing the ${WD.COSTUMES[S.costume].name}.` : `${S.costumes.length} of ${Object.keys(WD.COSTUMES).length} costumes won.`, disabled: !S.joey },
       { label: AU.muted ? 'Sound: off' : 'Sound: on', note: 'All music and sound effects.' },
       { label: AU.musicMuted ? 'Music: off' : 'Music: on', note: 'Music only. Sound effects stay on.', disabled: !AU.setMusicMuted },
       { label: `Difficulty: ${diffOf().name}`, note: diffOf().note },
@@ -543,10 +594,11 @@ async function openMenu() {
       `Joey's tricks (tap the Joey button in battle). Joey's stare: free once per battle, he stares at the best move.`,
       `Fish Treat x${S.items.fish}: Joey pounces and removes an enemy pawn, knight, bishop or rook. It does not use your turn.`,
       `Yarn Ball x${S.items.yarn}: one of your pieces leaps like a knight. Ninth Life x${S.items.life}: bring a captured piece back to your side of the board.`]);
-    else if (r === 2) { AU.setMuted(!AU.muted); continue; }
-    else if (r === 3) { AU.setMusicMuted && AU.setMusicMuted(!AU.musicMuted); continue; }
-    else if (r === 4) { const k = await chooseDifficulty(); if (k && k !== S.diff) { S.diff = k; save(); await say(`Difficulty set to ${diffOf().name}.`); } }
-    else if (r === 5) { S.x = P.x; S.y = P.y; S.dir = P.dir; save(); AU.sfx('save'); await say('Game saved.'); }
+    else if (r === 2) await wardrobe();
+    else if (r === 3) { AU.setMuted(!AU.muted); continue; }
+    else if (r === 4) { AU.setMusicMuted && AU.setMusicMuted(!AU.musicMuted); continue; }
+    else if (r === 5) { const k = await chooseDifficulty(); if (k && k !== S.diff) { S.diff = k; save(); await say(`Difficulty set to ${diffOf().name}.`); } }
+    else if (r === 6) { S.x = P.x; S.y = P.y; S.dir = P.dir; save(); AU.sfx('save'); await say('Game saved.'); }
     else break;
   }
   mode = 'walk';
@@ -571,7 +623,9 @@ function render() {
     cx.drawImage(tileImg(n), x * TS - camX, y * TS - camY);
   }
   for (const o of map.objs || []) {
-    let n = o.type === 'chest' ? (S.flags['c:' + o.id] ? 'chest_open' : 'chest') : o.type === 'riddle' ? 'statue' : 'sign';
+    let n = o.type === 'chest' ? (S.flags['c:' + o.id] ? 'chest_open' : 'chest') : o.type === 'riddle' ? 'statue'
+      : o.type === 'trophy' ? (S.flags['t:' + o.of] ? o.tile : 'plinth') : o.type === 'records' || o.type === 'wardrobe' ? o.type : 'sign';
+    if (!SP.tiles[n]) n = o.type === 'trophy' ? 'statue' : 'sign';
     cx.drawImage(objImg(n), o.x * TS - camX, o.y * TS - camY);
     if (o.type === 'riddle' && !S.flags['r:' + o.id] && (frame >> 4) % 4 === 0) { cx.fillStyle = '#fff6a0'; cx.fillRect(o.x * TS - camX + 12, o.y * TS - camY + 1, 2, 2); }
   }
@@ -584,6 +638,7 @@ function render() {
     if (e.joey) {
       const idle = !e.moving && SP.chars.joey_sit, f = e.moving ? walkF : ((frame >> 6) % 5 === 0 ? 1 : 0);
       cx.drawImage(charImg(idle ? 'joey_sit' : 'joey', e.dir, f), Math.round(e.px - camX), Math.round(e.py - camY) - 1);
+      const ov = costumeImg(idle ? 'sit' : 'walk', e.dir, f); if (ov) cx.drawImage(ov, Math.round(e.px - camX), Math.round(e.py - camY) - 1);
       if (joeyHeart && frame < joeyHeart) { const hy = e.py - camY - 8 - ((joeyHeart - frame) >> 4); cx.drawImage(uiImg('heart'), Math.round(e.px - camX + 4), Math.round(hy)); }
       continue;
     }
@@ -652,7 +707,8 @@ function layoutBattle() {
   const k = Math.floor(bs / BS); bs = Math.max(160, k >= 2 && k * BS > bs * 0.85 ? k * BS : Math.floor(bs));
   bEl.style.setProperty('--bs', bs + 'px');
 }
-function drawPort(canvas, name) { const x = canvas.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, 32, 32); x.drawImage(portImg(name), 0, 0); }
+function drawPort(canvas, name) { const x = canvas.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, 32, 32); x.drawImage(portImg(name), 0, 0);
+  const ov = name === 'joey' && costumeImg('portrait'); if (ov) x.drawImage(ov, 0, 0); }
 function log(text, cls) {
   const el = $('#logLines'), d = document.createElement('div'); d.textContent = text; if (cls) d.className = cls;
   el.appendChild(d); while (el.children.length > 3) el.firstChild.remove();
@@ -1139,6 +1195,8 @@ function drawTitle() {
 }
 function startGame(st, diff) {
   S = Object.assign(fresh(), st || {}); if (diff) S.diff = diff; if (!st) S.joey = 1; S.items = Object.assign({ owl: 0, scroll: 0, fish: 0, yarn: 0, life: 0 }, S.items); S.flags = S.flags || {};
+  S.costumes = S.costumes || []; S.trophies = S.trophies || {}; S.best = S.best || { elo: S.elo, joeyElo: S.joeyElo };
+  for (const id of ['ginger', 'sardine', 'snowpaw', 'mittens']) { const d = findDef(id), c = d && d.trainer.costume; if (c && S.flags['t:' + id] && !S.costumes.includes(c)) S.costumes.push(c); }
   $('#title').classList.add('hide'); mode = 'walk';
   loadMap(S.map, S.x, S.y, S.dir); render(); screen.focus();
   if (!st) runScript(async () => { await waitF(20); await say(['Kit! Kit, wake up! Come and talk to me.'], 'Mom'); });
@@ -1181,6 +1239,7 @@ const titleHook = (k) => {
 
 // read-only peek for automated tests
 window.__cq = { get battle() { return B; }, get state() { return S; }, get mode() { return mode; }, get map() { return S && S.map; },
+  _end(r) { if (B && !B.over) endBattle(r, 'test'); },
   tapTile(tx, ty) { const r = cv.getBoundingClientRect(); tapAt(r.left + (tx * TS + 8 - lastCam[0]) * scale, r.top + (ty * TS + 8 - lastCam[1]) * scale); } };
 // hot reload state
 try { window.claude?.hot?.snapshot(() => ({ save: S, playing: mode !== 'title' })); } catch (e) {}

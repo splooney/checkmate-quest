@@ -650,6 +650,101 @@ T.dark_floor = (() => {
   return g;
 })();
 
+// ---------- Trophy Room objects (drawn on grass; the game keys the grass out) ----------
+const PLINTH = [
+  '..kkkkkkkkkkkk..',
+  '..kwllllllllgk..',
+  '..kgggggggggGk..',
+  '..kkkkkkkkkkkk..',
+  '...kllllllgGk...',
+  '...kllFFFlgGk...',
+  '...kllllllgGk...',
+  '..kkkkkkkkkkkk..',
+  '..kkkkkkkkkkkk..',
+];
+PLINTH[8] = '..kllllllllgGk..'.slice(0, 16);
+function onPlinth(top) {
+  const rows = top.concat(PLINTH.slice(0, 8)).concat(['..kgggggggggGk..']);
+  // final row: base bottom outline handled by last plinth row
+  rows[15] = '..kkkkkkkkkkkk..';
+  rows[14] = '..klllllllllgk..';
+  return onGrass(rows);
+}
+const EMPTY_TOP = ['................', '................', '................', '................', '................', '................', '................'];
+T.plinth = onPlinth(EMPTY_TOP);
+T.trophy_gold = onPlinth([
+  '.......w........',
+  '....kkkkkkkk....',
+  '..kkkfwfffFFkkk.',
+  '..kFkfwfffFFkFk.',
+  '..kkkkfwfFFkkkk.',
+  '......kfFk......',
+  '.....kFFFFk.....',
+]);
+T.trophy_cat = onPlinth([
+  '................',
+  '....kkkkkkkkk...',
+  '..kkkwlKlKlgkkk.',
+  '..klkwlKKKlgklk.',
+  '..kkkkwlllgkkkk.',
+  '......klgk......',
+  '.....kllggk.....',
+]);
+T.shard = onPlinth([
+  '.......k....c...',
+  '..c...kck.......',
+  '.....kcwCk......',
+  '.....kcCuk...c..',
+  '......kuk.......',
+  '....kvvvvvVk....',
+  '...kVVVVVVVxk...',
+]);
+T.crown_case = onPlinth([
+  '................',
+  '...k...kk...k...',
+  '..kfk.kffk.kfk..',
+  '..kfFkfrfFkfFk..',
+  '..kFFFFFFFFFFk..',
+  '...krrrrrrrRk...',
+  '..kRrrrrrrrRRk..',
+]);
+T.wardrobe = onGrass([
+  '...kk.....kkkk..',
+  '..kbbkk..kbbbbk.',
+  '...kbbbk.kbcwcbk',
+  '..krrkbk.kbccwbk',
+  '..krwrrk.kbcccbk',
+  '..kRrrRk.kbwccbk',
+  '...kRrkbk.kbccbk',
+  '....kk.bk.kbccbk',
+  '......kbk.kbbbbk',
+  '......kbk..kBBk.',
+  '......kbk..kbBk.',
+  '......kbk..kbBk.',
+  '......kbk..kbBk.',
+  '....kkbbBkkkbBk.',
+  '...kbbbbBBkkbBk.',
+  '...kkkkkkkkkkkk.',
+].map(r => r.slice(0, 16)));
+T.records = onGrass([
+  '................',
+  '.kkkkkkkkkkkkkk.',
+  'kbooooooooooobBk',
+  'kokiiiiiiiiiikBk',
+  'kokiYYYiYYYiikBk',
+  'kokiiiiiiiiiikBk',
+  'kokiYYiYYYYiikBk',
+  'kokiiiiiiiirikBk',
+  'kokiYYYYiiirikBk',
+  'kokiiiiiiiiiikBk',
+  'kbbbbbbbbbbbbbBk',
+  '.kkkkkkkkkkkkkk.',
+  '..kbk......kbk..',
+  '..kbk......kbk..',
+  '..kBk......kBk..',
+  '..kkk......kkk..',
+]);
+
 const tiles = {};
 for (const k of Object.keys(T)) tiles[k] = toRows(T[k]);
 module.exports = tiles;

@@ -35,6 +35,8 @@ const PALETTE = {
   V: '#7040a8', // purple
   x: '#3a2454', // dark purple
   J: '#46446a', // cat fur mid-tone (Joey's charcoal/indigo rim)
+  T: '#2fb4a8', // teal (Joey's winter scarf)
+  t: '#1d7a76', // dark teal
   j: '#8fae3a', // muted olive/chartreuse cat eye (Joey)
 };
 

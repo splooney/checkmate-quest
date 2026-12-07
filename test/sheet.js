@@ -29,6 +29,14 @@ function validate(S) {
   for (const [n, p] of Object.entries(S.pieces)) chk('pieces.' + n, p, 16, 16);
   for (const [n, p] of Object.entries(S.portraits)) chk('portraits.' + n, p, 32, 32);
   for (const [n, p] of Object.entries(S.ui)) chk('ui.' + n, p, 8, 8);
+  for (const [n, c] of Object.entries(S.costumes || {})) {
+    for (const set of ['walk', 'sit']) for (const d of ['down', 'up', 'left', 'right']) {
+      if (!c[set] || !c[set][d] || c[set][d].length !== 2) errs.push(`costumes.${n}.${set}.${d} needs 2 frames`);
+      else c[set][d].forEach((f, i) => chk(`costumes.${n}.${set}.${d}[${i}]`, f, 16, 16));
+    }
+    chk(`costumes.${n}.portrait`, c.portrait, 32, 32);
+    chk(`costumes.${n}.icon`, c.icon, 8, 8);
+  }
   return errs;
 }
 
@@ -39,7 +47,8 @@ console.log('validation OK:',
   Object.keys(SPRITES.chars).length, 'chars,',
   Object.keys(SPRITES.pieces).length, 'pieces,',
   Object.keys(SPRITES.portraits).length, 'portraits,',
-  Object.keys(SPRITES.ui).length, 'ui');
+  Object.keys(SPRITES.ui).length, 'ui,',
+  Object.keys(SPRITES.costumes || {}).length, 'costumes');
 
 const page_js = `
 const S = window.SPRITES;
