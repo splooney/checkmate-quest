@@ -517,7 +517,8 @@ async function openMenu() {
     const r = await menu([
       { label: 'Status', note: `Rating ${S.elo}. Crowns ${S.crowns}/${WD.CROWNS_NEEDED}. Wins ${S.wins}, losses ${S.losses}.` },
       { label: 'Items', note: `Owl Feather x${S.items.owl}, Undo Scroll x${S.items.scroll}. Coins ${S.coins}.` },
-      { label: AU.muted ? 'Sound: off' : 'Sound: on', note: 'Music and sound effects.' },
+      { label: AU.muted ? 'Sound: off' : 'Sound: on', note: 'All music and sound effects.' },
+      { label: AU.musicMuted ? 'Music: off' : 'Music: on', note: 'Music only. Sound effects stay on.', disabled: !AU.setMusicMuted },
       { label: `Difficulty: ${diffOf().name}`, note: diffOf().note },
       { label: 'Save', note: 'Saves in this browser.' },
       { label: 'Close' }
@@ -526,8 +527,9 @@ async function openMenu() {
       S.crowns < 1 ? 'Next: Thornwick in Bramblewood, east of the meadows.' : S.crowns < 2 ? 'Next: Captain Brine at Brinehaven, north of the meadows.' : S.crowns < 3 ? 'Next: Glacia atop Frostpeak, west of the meadows.' : 'Next: King Vorlund, in the castle beyond Frostpeak.']);
     else if (r === 1) await say([`Owl Feather x${S.items.owl}: in battle, the owl shows you a strong move.`, `Undo Scroll x${S.items.scroll}: in battle, takes back your last move.`]);
     else if (r === 2) { AU.setMuted(!AU.muted); continue; }
-    else if (r === 3) { const k = await chooseDifficulty(); if (k && k !== S.diff) { S.diff = k; save(); await say(`Difficulty set to ${diffOf().name}.`); } }
-    else if (r === 4) { S.x = P.x; S.y = P.y; S.dir = P.dir; save(); AU.sfx('save'); await say('Game saved.'); }
+    else if (r === 3) { AU.setMusicMuted && AU.setMusicMuted(!AU.musicMuted); continue; }
+    else if (r === 4) { const k = await chooseDifficulty(); if (k && k !== S.diff) { S.diff = k; save(); await say(`Difficulty set to ${diffOf().name}.`); } }
+    else if (r === 5) { S.x = P.x; S.y = P.y; S.dir = P.dir; save(); AU.sfx('save'); await say('Game saved.'); }
     else break;
   }
   mode = 'walk';
