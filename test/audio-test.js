@@ -6,6 +6,7 @@ const { chromium } = require('playwright');
 const AUDIO_JS = path.join(__dirname, '..', 'src', 'audio.js');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
+const AUDIO_OK = (st) => !!st;
 function check(cond, msg) {
   if (cond) console.log('  ok   ' + msg);
   else { failures++; console.log('  FAIL ' + msg); }
@@ -23,16 +24,19 @@ function check(cond, msg) {
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console.error: ' + m.text()); });
 
-  await page.goto('data:text/html,<!doctype html><html><body>audio test</body></html>');
+  // serve from a real (fake) origin so localStorage works
+  await page.route('http://audio.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body>audio test</body></html>' }));
+  await page.goto('http://audio.test/');
   await page.addScriptTag({ path: AUDIO_JS });
 
   const meta = await page.evaluate(() => ({
     tracks: AUDIO._tracks, sfx: AUDIO._sfxNames,
-    api: ['unlock', 'music', 'sfx', 'setMuted', 'setVolume'].every((k) => typeof AUDIO[k] === 'function'),
-    mutedType: typeof AUDIO.muted
+    api: ['unlock', 'music', 'sfx', 'setMuted', 'setMusicMuted', 'setVolume'].every((k) => typeof AUDIO[k] === 'function'),
+    mutedType: typeof AUDIO.muted, musicMutedType: typeof AUDIO.musicMuted
   }));
   console.log('API');
-  check(meta.api && meta.mutedType === 'boolean', 'AUDIO exposes unlock/music/sfx/setMuted/setVolume/muted');
+  check(meta.api && meta.mutedType === 'boolean' && meta.musicMutedType === 'boolean',
+    'AUDIO exposes unlock/music/sfx/setMuted/setMusicMuted/setVolume/muted/musicMuted');
   const expectTracks = ['title', 'village', 'field', 'woods', 'harbor', 'snow', 'castle', 'battle', 'boss', 'victory', 'defeat'];
   const expectSfx = ['blip', 'select', 'cancel', 'bump', 'door', 'encounter', 'move', 'capture', 'check', 'castle',
     'promote', 'illegal', 'coin', 'item', 'heal', 'save', 'win', 'lose', 'stairs'];
@@ -49,13 +53,28 @@ function check(cond, msg) {
   });
   check(pre.ok && pre.state.ctx === 'none', 'no throw, no AudioContext before unlock');
 
-  console.log('Track structure');
+  console.log('Track structure / variation');
+  const loopTracks = ['title', 'village', 'field', 'woods', 'harbor', 'snow', 'castle', 'battle', 'boss'];
   for (const t of expectTracks) {
     const info = await page.evaluate((n) => AUDIO._trackInfo(n), t);
-    const lens = Object.values(info.totals);
-    check(lens.every((l) => l === info.steps), `${t}: all channels ${info.steps} steps`);
-    if (info.loop) check(info.seconds >= 20 && info.seconds <= 45, `${t}: loop length ${info.seconds.toFixed(1)}s in 20-45s`);
-    else check(!['victory', 'defeat'].includes(t) === false, `${t}: one-shot (${info.seconds.toFixed(1)}s)`);
+    if (!info.loop) { check(['victory', 'defeat'].includes(t) && info.seconds < 15, `${t}: one-shot (${info.seconds.toFixed(1)}s)`); continue; }
+    const passes = await page.evaluate((n) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => AUDIO._pass(n, k)), t);
+    const secs = passes.map((p) => p.seconds);
+    check(secs.every((x) => x >= 90 && x <= 150),
+      `${t}: pass lengths ${secs.map((x) => x.toFixed(0)).join('/')}s all in 90-150s (form ${info.form.join('-')})`);
+    const ser = passes.map((p) => JSON.stringify(p.events));
+    check(ser[0] !== ser[1] && ser.every((x, i) => i === 0 || x !== ser[i - 1]), `${t}: consecutive passes differ`);
+    check(new Set(ser).size === ser.length, `${t}: 8 passes all distinct`);
+    const again = await page.evaluate((n) => JSON.stringify(AUDIO._pass(n, 3).events), t);
+    check(again === ser[3], `${t}: passes are deterministic (seeded)`);
+    const bad = passes.flatMap((p) => p.events.filter((e) => typeof e[2] === 'number' && !info.pcs.includes(e[2] % 12)));
+    check(bad.length === 0, `${t}: every note in key/harmony (${bad.length} stray)`);
+    const sorted = passes.every((p) => p.events.every((e, i) => i === 0 || e[0] >= p.events[i - 1][0]) && p.events.every((e) => e[0] < p.steps && e[3] > 0));
+    check(sorted, `${t}: events sorted and inside the pass`);
+  }
+  for (const t of ['village', 'woods', 'snow']) {
+    const p = await page.evaluate((n) => AUDIO._pass(n, 1), t);
+    check(p.form[p.form.length - 1] === 'R', `${t}: ends each pass with a soft rest section`);
   }
 
   console.log('Live playback');
@@ -83,6 +102,27 @@ function check(cond, msg) {
     return { a, b, vol: AUDIO._state().volume };
   });
   check(mute.a === true && mute.b === false && mute.vol === 0.7, 'muted getter/setter, volume clamp');
+
+  console.log('Music mute (sfx stay audible)');
+  await page.evaluate(() => AUDIO.music('battle'));
+  await sleep(800);
+  await page.evaluate(() => AUDIO.setMusicMuted(true));
+  await sleep(1500);
+  st = await page.evaluate(() => AUDIO._state());
+  const stored = await page.evaluate(() => localStorage.getItem('cq-music-muted'));
+  check(AUDIO_OK(st) && st.musicMuted && st.track === 'battle' && st.musicGain < 0.01 && st.activeVoices === 0,
+    `music muted: track still running, music gain ${st.musicGain.toFixed(3)}, ${st.activeVoices} live voices; stored '${stored}'`);
+  check(stored === '1', 'music mute persisted in localStorage cq-music-muted');
+  const sfxWhileMuted = await page.evaluate(async () => {
+    AUDIO.sfx('item'); await new Promise((r) => setTimeout(r, 60)); return AUDIO._state();
+  });
+  check(sfxWhileMuted.activeVoices > 0 && !sfxWhileMuted.muted, `sfx still play while music muted (${sfxWhileMuted.activeVoices} voices)`);
+  const masterMuteKept = await page.evaluate(() => AUDIO.muted);
+  check(masterMuteKept === false, 'music mute does not touch master mute');
+  await page.evaluate(() => AUDIO.setMusicMuted(false));
+  await sleep(800);
+  st = await page.evaluate(() => AUDIO._state());
+  check(!st.musicMuted && st.musicGain > 0.5 && st.activeVoices > 0, `music unmuted: gain ${st.musicGain.toFixed(2)}, ${st.activeVoices} voices`);
 
   console.log('Hidden tab handling');
   await page.evaluate(() => {

@@ -1064,7 +1064,11 @@
       var tr = TRACKS[name];
       if (!tr) return null;
       if (!tr.loop) return { seconds: tr.seconds, steps: tr.total, loop: false, events: tr.events.length };
-      return { seconds: tr.seconds, steps: tr.total, loop: true, events: tr.first.events.length, form: tr.first.form };
+      var sp = tr.song, pcs = SCALES[sp.mode].map(function (x) { return (x + sp.key) % 12; });
+      Object.keys(sp.secs).forEach(function (n) {
+        sp.secs[n].ch.forEach(function (c) { chordPcs(c).forEach(function (pc) { if (pcs.indexOf(pc) < 0) pcs.push(pc); }); });
+      });
+      return { seconds: tr.seconds, steps: tr.total, loop: true, events: tr.first.events.length, form: tr.first.form, pcs: pcs };
     },
     // Pass k of a looping song: {seconds, form, events:[[step, channel, midi|drum, len, duty, volMul]]}
     _pass: function (name, k) {

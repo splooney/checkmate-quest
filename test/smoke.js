@@ -17,21 +17,21 @@ const srv = http.createServer((q, r) => { let f = path.join(root, decodeURICompo
   await p.screenshot({ path: out + '/s1b-difficulty.png' });
   await p.keyboard.press('ArrowUp'); await p.waitForTimeout(100); await p.keyboard.press('KeyZ'); await p.waitForTimeout(800); // Beginner
   const key = async (k, n = 1, d = 120) => { for (let i = 0; i < n; i++) { await p.keyboard.down(k); await p.waitForTimeout(d); await p.keyboard.up(k); await p.waitForTimeout(40); } };
-  // mom's wake-up line
-  for (let i = 0; i < 6; i++) await key('KeyZ', 1, 60);
+  const busy = () => p.evaluate(() => window.__cq.mode !== 'walk');
+  const drain = async () => { for (let i = 0; i < 60; i++) { if (i > 2 && !(await busy())) break; if (await p.locator('#battle').isVisible()) break; await key('KeyZ', 1, 60); await p.waitForTimeout(120); } };
+  const walkTalk = async (x, y) => { await p.evaluate(([x, y]) => window.__cq.tapTile(x, y), [x, y]);
+    for (let i = 0; i < 40 && !(await busy()); i++) await p.waitForTimeout(150); };
+  await drain(); // mom's wake-up line
   await p.screenshot({ path: out + '/s2-home.png' });
-  // walk to mom: player (4,4) mom (6,2). go up 2, right 1 then face right
-  await key('ArrowUp', 2, 140); await key('ArrowRight', 1, 140); await p.waitForTimeout(300);
-  await key('ArrowRight', 1, 30); await key('KeyZ');
-  await p.waitForTimeout(500); await p.screenshot({ path: out + '/s3-mom.png' });
-  for (let i = 0; i < 20; i++) await key('KeyZ', 1, 50);
+  await walkTalk(6, 2); await p.waitForTimeout(300); await p.screenshot({ path: out + '/s3-mom.png' });
+  await drain();
   const st = await p.evaluate(() => JSON.parse(localStorage.getItem('cq-save') || 'null'));
   console.log('save after mom:', st && st.items, st && st.coins);
-  await key('ArrowDown', 3, 140); await key('ArrowLeft', 1, 140); await key('ArrowDown', 1, 140); await p.waitForTimeout(900);
-  await key('ArrowDown', 1, 140); await key('ArrowRight', 8, 140); await key('ArrowUp', 4, 140); await p.waitForTimeout(300);
+  await p.evaluate(() => window.__cq.tapTile(4, 6));
+  for (let i = 0; i < 40 && (await p.evaluate(() => window.__cq.map)) === 'home'; i++) await p.waitForTimeout(150);
+  await p.waitForTimeout(900);
   await p.screenshot({ path: out + '/s4-village.png' });
-  await key('ArrowUp', 1, 30); await key('KeyZ'); await p.waitForTimeout(300);
-  for (let i = 0; i < 12; i++) await key('KeyZ', 1, 60);
+  await walkTalk(12, 1); await drain();
   await p.waitForTimeout(2500);
   await p.screenshot({ path: out + '/s5-battle.png' });
   const box = await p.locator('#board').boundingBox();

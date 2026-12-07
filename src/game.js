@@ -50,7 +50,7 @@ const imgURL = (c, k) => { if (!urlCache.has(k)) urlCache.set(k, c.toDataURL());
 
 // ---------- state ----------
 const fresh = () => ({ map: WD.START.map, x: WD.START.x, y: WD.START.y, dir: WD.START.dir, flags: {}, coins: 0,
-  items: { owl: 0, scroll: 0, fish: 0, yarn: 0, life: 0 }, crowns: 0, elo: 400, diff: 'intermediate', wins: 0, losses: 0, entry: { map: WD.START.map, x: WD.START.x, y: WD.START.y, dir: 'up' }, done: 0 });
+  items: { owl: 0, scroll: 0, fish: 0, yarn: 0, life: 0 }, crowns: 0, elo: 400, joeyElo: 300, diff: 'intermediate', wins: 0, losses: 0, entry: { map: WD.START.map, x: WD.START.x, y: WD.START.y, dir: 'up' }, done: 0 });
 let S = fresh();
 const SAVE_KEY = 'cq-save';
 const diffOf = () => WD.DIFFICULTY.find((d) => d.key === S.diff) || WD.DIFFICULTY[1];
@@ -220,6 +220,7 @@ function showArea(name) {
 function updHud() {
   const h = $('#hud'); h.classList.toggle('hide', mode === 'title'); $('#menuBtn').classList.toggle('hide', mode === 'title');
   $('#hudCrown').innerHTML = `<img alt="" src="${imgURL(uiImg('crown'), 'crown')}">${S.crowns}/${WD.CROWNS_NEEDED}`;
+  $('#hudElo').textContent = `Kit ${S.elo}` + (S.joey ? `  Joey ${S.joeyElo}` : '');
   $('#hudCoin').innerHTML = `<img alt="" src="${imgURL(uiImg('coin'), 'coin')}">${S.coins}`;
 }
 
@@ -488,14 +489,15 @@ async function challenge(n) {
   await say(t.intro, t.name);
   const res = await battle(t, t.boss ? 'boss' : 'battle');
   // rating update, like an online chess account (K = 32)
-  const before = S.elo, expect = 1 / (1 + Math.pow(10, (effElo(t.elo) - S.elo) / 400));
-  S.elo = Math.max(100, Math.round(S.elo + 32 * ((res === 'win' ? 1 : res === 'lose' ? 0 : 0.5) - expect)));
-  const dElo = S.elo - before, eloLine = `Kit's rating: ${before} -> ${S.elo} (${dElo >= 0 ? '+' : ''}${dElo}).`;
+  const rk = t.joey ? 'joeyElo' : 'elo', who = t.joey ? 'Joey' : 'Kit';
+  const before = S[rk], expect = 1 / (1 + Math.pow(10, (effElo(t.elo) - S[rk]) / 400));
+  S[rk] = Math.max(100, Math.round(S[rk] + (t.joey ? 64 : 32) * ((res === 'win' ? 1 : res === 'lose' ? 0 : 0.5) - expect)));
+  const dElo = S[rk] - before, eloLine = `${who}'s rating: ${before} -> ${S[rk]} (${dElo >= 0 ? '+' : ''}${dElo}).`;
   if (res === 'win') {
     S.flags['t:' + d.id] = 1; S.wins++;
     await say(t.win, t.name);
-    give({ coins: t.reward }); AU.sfx('coin');
-    await say([`Kit won ${t.reward} coins!`, eloLine]);
+    give(Object.assign({ coins: t.reward }, t.prize || {})); AU.sfx('coin');
+    await say([`${t.prize ? `Joey won ${itemText(Object.assign({ coins: t.reward }, t.prize))}!` : `Kit won ${t.reward} coins!`}`, eloLine]);
     if (t.boss && !t.final) {
       S.crowns++; updHud(); AU.sfx('item');
       await say(`Kit received a Crown Shard! (${S.crowns} of ${WD.CROWNS_NEEDED})`);
@@ -527,7 +529,7 @@ async function openMenu() {
   AU.sfx('select');
   for (;;) {
     const r = await menu([
-      { label: 'Status', note: `Rating ${S.elo}. Crowns ${S.crowns}/${WD.CROWNS_NEEDED}. Wins ${S.wins}, losses ${S.losses}.` },
+      { label: 'Status', note: `Kit ${S.elo}, Joey ${S.joeyElo}. Crowns ${S.crowns}/${WD.CROWNS_NEEDED}. Wins ${S.wins}, losses ${S.losses}.` },
       { label: 'Items', note: `Owl x${S.items.owl}, Undo x${S.items.scroll}, Fish x${S.items.fish}, Yarn x${S.items.yarn}, Ninth Life x${S.items.life}. Coins ${S.coins}.` },
       { label: AU.muted ? 'Sound: off' : 'Sound: on', note: 'All music and sound effects.' },
       { label: AU.musicMuted ? 'Music: off' : 'Music: on', note: 'Music only. Sound effects stay on.', disabled: !AU.setMusicMuted },
@@ -535,7 +537,7 @@ async function openMenu() {
       { label: 'Save', note: 'Saves in this browser.' },
       { label: 'Close' }
     ], { top: true });
-    if (r === 0) await say([`Kit, hero of Pawnbrook. Rating ${S.elo}. Crown shards: ${S.crowns} of ${WD.CROWNS_NEEDED}.`, `Battles won: ${S.wins}. Lost: ${S.losses}. Coins: ${S.coins}.`,
+    if (r === 0) await say([`Kit's rating: ${S.elo}. Joey's rating: ${S.joeyElo}. Ratings go up when you win and down when you lose; Joey's moves twice as fast.`, `Kit, hero of Pawnbrook. Crown shards: ${S.crowns} of ${WD.CROWNS_NEEDED}.`, `Battles won: ${S.wins}. Lost: ${S.losses}. Coins: ${S.coins}.`,
       S.crowns < 1 ? 'Next: Thornwick in Bramblewood, east of the meadows.' : S.crowns < 2 ? 'Next: Captain Brine at Brinehaven, north of the meadows.' : S.crowns < 3 ? 'Next: Glacia atop Frostpeak, west of the meadows.' : 'Next: King Vorlund, in the castle beyond Frostpeak.']);
     else if (r === 1) await say([`Owl Feather x${S.items.owl}: in battle, the owl shows you a strong move.`, `Undo Scroll x${S.items.scroll}: in battle, takes back your last move.`,
       `Joey's tricks (tap the Joey button in battle). Joey's stare: free once per battle, he stares at the best move.`,
@@ -762,15 +764,16 @@ function battle(def, music) {
     AU.music(pz ? 'woods' : music);
     $('#oppName').textContent = def.name + (def.elo != null ? ` (${effElo(def.elo)})` : '');
     $('#oppTitle').textContent = def.title || '';
-    $('#meName').textContent = pz ? 'Kit' : `Kit (${S.elo})`;
-    $('#meTitle').textContent = pz ? 'Puzzle solver' : `Playing ${pc === 'w' ? 'white' : 'black'}`;
-    drawPort($('#oppPort'), def.portrait); drawPort($('#mePort'), 'hero');
-    const jp = $('#joeyPort'); jp.classList.toggle('hide', !S.joey || !!pz); if (S.joey && SP.portraits.joey) drawPort(jp, 'joey');
+    $('#meName').textContent = pz ? 'Kit' : def.joey ? `Joey (${S.joeyElo})` : `Kit (${S.elo})`;
+    $('#meTitle').textContent = pz ? 'Puzzle solver' : def.joey ? `Joey's battle, ${pc === 'w' ? 'white' : 'black'}` : `Playing ${pc === 'w' ? 'white' : 'black'}`;
+    drawPort($('#oppPort'), def.portrait); drawPort($('#mePort'), def.joey ? 'joey' : 'hero');
+    const jp = $('#joeyPort'); jp.classList.toggle('hide', !S.joey || !!pz || !!def.joey); if (S.joey && SP.portraits.joey) drawPort(jp, 'joey');
     $('#logLines').innerHTML = ''; $('#banner').classList.add('hide'); $('#promo').classList.add('hide');
     bEl.classList.remove('hide'); $('#hud').classList.add('hide'); $('#menuBtn').classList.add('hide');
     layoutBattle(); requestAnimationFrame(layoutBattle);
     setHp(100, 100); updCaps(); drawBoard();
     if (pz) log(`${pc === 'w' ? 'White' : 'Black'} to move. ${pz.theme}.`, 'g');
+    else if (def.joey) log(`${def.name} challenges Joey! Kit cheers from the side. You move for Joey.`, 'g');
     else log(`${def.name} wants to play! ${pc === 'w' ? 'You have white.' : `${def.name} has white.`}`, 'g');
     if (game.turn() !== pc) engineTurn();
   });
@@ -899,6 +902,28 @@ async function engineTurn() {
   B.busy = false;
   if (checkOver()) return;
   updCaps(); drawBoard();
+  if (B.joeyAuto > 0) joeyAutoTurn();
+}
+// Tag in Joey: he plays Kit's next few moves himself, a bit stronger than the opponent
+async function joeyAutoTurn() {
+  if (!B || B.over) return;
+  B.busy = true; updCaps();
+  const g = B.game, opp = effElo(B.def.elo == null ? 1500 : B.def.elo);
+  const st = eloStrength(Math.min(2600, Math.max(1600, opp + 500))); // the helper is always far stronger than the opponent
+  let r = null;
+  try { r = await think(g.fen(), { timeMs: Math.max(900, Math.min(1500, st.timeMs)), skill: 20, history: g.history().map((x) => x.fenBefore) }); } catch (e) {}
+  if (!B || B.over) return;
+  await new Promise((x) => setTimeout(x, 350));
+  if (!B || B.over) return;
+  let m = r && r.best ? g.move(r.best) : null;
+  if (!m) { const ms = g.moves(); if (!ms.length) { B.busy = false; checkOver(); return; } m = g.move(ms[0]); }
+  B.anim = { from: m.from, to: m.to, piece: m.color + (m.promotion || m.piece), t0: performance.now(), dur: 220 };
+  B.joeyAuto--;
+  log(`Joey plays ${m.san}! ${B.joeyAuto ? '' : 'He hops off the board and hands it back to Kit.'}`.trim(), 'g');
+  afterMoveFx(m, true);
+  B.busy = false;
+  if (checkOver()) return;
+  engineTurn();
 }
 async function puzzleCheck(m) {
   const pz = B.puzzle, want = pz.moves[B.pzI];
@@ -1036,10 +1061,12 @@ async function joeyMenu() {
     { label: `Fish Treat x${it.fish}`, note: 'Joey pounces: remove an enemy pawn, knight, bishop or rook. Does not use your turn.', disabled: it.fish < 1 },
     { label: `Yarn Ball x${it.yarn}`, note: 'Cat leap: one of your pieces jumps like a knight. Uses your turn.', disabled: it.yarn < 1 },
     { label: `Ninth Life x${it.life}`, note: 'Bring a captured piece back to your back two rows. Uses your turn.', disabled: it.life < 1 || !graveyard().length },
+    { label: B.def.joey ? 'Tag in Joey (he is playing!)' : B.tagUsed ? 'Tag in Joey (used)' : 'Tag in Joey (free)', note: 'Once per battle Joey takes over and plays your next 3 moves himself.', disabled: !!B.def.joey || B.tagUsed },
     { label: 'Never mind' }
   ], { top: true });
   if (!B || !myTurn()) return;
   if (r === 0) { B.stareUsed = true; AU.sfx('select'); await bestMoveHint('joey'); return; }
+  if (r === 4) { B.tagUsed = true; B.joeyAuto = 3; AU.sfx('encounter'); log('Joey leaps onto the board! "Mrrp. Let me handle this."', 'g'); joeyAutoTurn(); return; }
   let cands = [], stage = 'target', ghost = null, item = null, type = null;
   if (r === 1) { item = 'fish'; cands = pounceCands(); }
   else if (r === 2) { item = 'yarn'; cands = leapCands(); stage = 'pick'; }
@@ -1153,7 +1180,8 @@ const titleHook = (k) => {
 };
 
 // read-only peek for automated tests
-window.__cq = { get battle() { return B; }, get state() { return S; } };
+window.__cq = { get battle() { return B; }, get state() { return S; }, get mode() { return mode; }, get map() { return S && S.map; },
+  tapTile(tx, ty) { const r = cv.getBoundingClientRect(); tapAt(r.left + (tx * TS + 8 - lastCam[0]) * scale, r.top + (ty * TS + 8 - lastCam[1]) * scale); } };
 // hot reload state
 try { window.claude?.hot?.snapshot(() => ({ save: S, playing: mode !== 'title' })); } catch (e) {}
 function boot(data) {

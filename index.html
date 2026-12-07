@@ -40,6 +40,7 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hi
 #menu .it[disabled]{opacity:.45}
 #menu .note{font-size:calc(var(--u)*5);color:#b9c1ea;line-height:1.6;margin-top:calc(var(--u)*3);max-width:calc(var(--u)*150);white-space:normal}
 #hud{position:absolute;top:calc(var(--u)*5);right:calc(var(--u)*5);z-index:20;font-size:calc(var(--u)*6);display:flex;gap:calc(var(--u)*8);align-items:center;padding:calc(var(--u)*4) calc(var(--u)*6)}
+#hudElo{white-space:pre}
 #hud img{width:calc(var(--u)*8);height:calc(var(--u)*8);image-rendering:pixelated;vertical-align:middle;margin-right:calc(var(--u)*2)}
 #area{position:absolute;top:calc(var(--u)*5);left:50%;transform:translateX(-50%);white-space:nowrap;z-index:20;font-size:calc(var(--u)*7);transition:opacity .6s}
 #menuBtn{position:absolute;top:calc(var(--u)*5);left:calc(var(--u)*5);z-index:20;font-size:calc(var(--u)*6);padding:calc(var(--u)*4) calc(var(--u)*6);min-height:40px}
@@ -105,7 +106,7 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hi
     <canvas id="scr"></canvas>
     <div id="area" class="box hide"></div>
     <button id="menuBtn" class="btn hide" aria-label="Open menu">Menu</button>
-    <div id="hud" class="box hide"><span id="hudCrown"></span><span id="hudCoin"></span></div>
+    <div id="hud" class="box hide"><span id="hudElo"></span><span id="hudCrown"></span><span id="hudCoin"></span></div>
 
     <div id="battle" class="hide wide">
       <div class="bt-opp box pl"><canvas id="oppPort" width="32" height="32"></canvas><div class="info"><div class="nm" id="oppName"></div><div class="tt" id="oppTitle"></div><div class="hp">HP<b><i id="oppHp"></i></b></div><div class="caps" id="oppCaps"></div></div></div>

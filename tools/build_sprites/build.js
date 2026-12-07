@@ -80,11 +80,11 @@ const ui = {
   fish: [
     '........',
     '.kkkk.kk',
-    'kccCCkck',
-    'kkkCCCCk',
-    'kCCCuuCk',
-    '.kuuukuk',
-    '..kkk.kk',
+    'kccCCkCk',
+    'kkcCCCCk',
+    'kCCuCCCk',
+    'kuuuukuk',
+    '.kkkk.kk',
     '........',
   ],
   yarn: [

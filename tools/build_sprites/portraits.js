@@ -458,18 +458,24 @@ PORTRAITS.pawn_grunt = (() => {
 PORTRAITS.joey = (() => {
   const g = P();
   // chest / body fluff
-  ell(g, 16, 33, 14, 9, 'K');
-  // head
-  ell(g, 16, 16, 12, 10, 'K');
-  // cheek fluff (jagged)
-  poly(g, [[5, 13], [1, 18], [4, 18], [1, 22], [5, 21], [3, 25], [9, 23], [8, 15]], 'K');
-  poly(g, [[27, 13], [31, 18], [28, 18], [31, 22], [27, 21], [29, 25], [23, 23], [24, 15]], 'K');
+  ell(g, 16, 34, 15.5, 10, 'K');
+  // fluffy shoulders (jagged tufts)
+  poly(g, [[0, 32], [0, 27], [2, 28], [2, 25], [5, 26], [6, 23], [9, 25], [9, 32]], 'K');
+  poly(g, [[32, 32], [32, 27], [30, 28], [30, 25], [27, 26], [26, 23], [23, 25], [23, 32]], 'K');
+  // head: broad and round
+  ell(g, 16, 16.5, 13.5, 10.5, 'K');
+  // big cheek ruff (jagged)
+  poly(g, [[5, 11], [0, 15], [3, 16], [0, 19], [3, 20], [0, 23], [4, 23], [2, 27], [6, 25], [8, 28], [11, 24], [8, 13]], 'K');
+  poly(g, [[27, 11], [32, 15], [29, 16], [32, 19], [29, 20], [32, 23], [28, 23], [30, 27], [26, 25], [24, 28], [21, 24], [24, 13]], 'K');
   // ears
   poly(g, [[4, 13], [6, 1], [14, 8]], 'K');
   poly(g, [[28, 13], [26, 1], [18, 8]], 'K');
   poly(g, [[6.5, 10], [7, 4], [11.5, 8]], 'x');
   poly(g, [[25.5, 10], [25, 4], [20.5, 8]], 'x');
   line(g, 8, 7, 9, 10, 'G'); line(g, 24, 7, 23, 10, 'G');
+  // fur strokes in the cheek ruff and shoulders
+  for (const [x0, y0, x1, y1] of [[2, 16, 5, 17], [2, 20, 6, 21], [4, 24, 7, 23], [29, 16, 26, 17], [29, 20, 25, 21], [27, 24, 24, 23],
+    [3, 29, 5, 27], [7, 30, 8, 27], [28, 29, 26, 27], [24, 30, 23, 27]]) line(g, x0, y0, x1, y1, 'J');
   // mid-tone fur strands on forehead & cheeks
   for (const [x, y] of [[12, 9], [13, 8], [16, 8], [16, 9], [19, 8], [20, 9], [10, 11], [22, 11]]) put(g, x, y, 'J');
   // eyes: big almond, slightly lidded (smug)
@@ -506,8 +512,91 @@ PORTRAITS.joey = (() => {
     }
     for (const [x, y, c] of rim) g2[y][x] = c;
     // bright tuft tips
-    for (const [x, y] of [[6, 2], [26, 2], [1, 18], [31, 18], [1, 22], [31, 22], [3, 25], [29, 25]]) if (g2[y][x] !== '.') g2[y][x] = 'g';
+    for (const [x, y] of [[6, 2], [26, 2], [0, 15], [31, 15], [0, 19], [31, 19], [0, 23], [31, 23], [2, 27], [29, 27], [8, 28], [24, 28], [2, 25], [30, 25]]) if (g2[y][x] !== '.') g2[y][x] = 'g';
+    // Joey's little white chest tuft (jagged fur under the chin)
+    for (const [x, y, c] of [[16, 24, 'l'], [15, 25, 'w'], [16, 25, 'w'], [17, 25, 'l'], [14, 26, 'l'], [15, 26, 'w'], [16, 26, 'w'], [17, 26, 'w'],
+      [15, 27, 'w'], [16, 27, 'l'], [17, 27, 'w'], [18, 27, 'l'], [14, 28, 'l'], [16, 28, 'w'], [17, 28, 'l'], [16, 29, 'l']]) g2[y][x] = c;
   });
 })();
+
+// ---------- RIVAL CATS (sleek cat busts) ----------
+function catPortrait(o) {
+  const g = P();
+  const { A, a, H, W, E } = o;
+  ell(g, 16, 34, 12, 9, A); // body
+  ell(g, 22, 34, 7, 9, a, isC(A));
+  if (o.fluffy) { // long-hair ruff
+    poly(g, [[6, 14], [2, 19], [5, 19], [2, 23], [6, 22], [5, 26], [10, 24], [9, 15]], A);
+    poly(g, [[26, 14], [30, 19], [27, 19], [30, 23], [26, 22], [27, 26], [22, 24], [23, 15]], a);
+  }
+  ell(g, 16, 17, 10, 8.5, A); // head
+  ell(g, 21, 18, 6, 7, a, isC(A));
+  ell(g, 15, 16, 8.5, 7, A, isC(a));
+  poly(g, [[6, 13], [7, 2], [14, 9]], A); // ears
+  poly(g, [[26, 13], [25, 2], [18, 9]], a);
+  poly(g, [[7.5, 10], [8, 5], [11.5, 9]], 'p');
+  poly(g, [[24.5, 10], [24, 5], [20.5, 9]], 'p');
+  line(g, 8, 5, 8, 10, H);
+  if (o.notch) { put(g, 24, 2, '.'); put(g, 25, 2, '.'); put(g, 24, 3, '.'); put(g, 25, 3, '.'); put(g, 23, 3, '.'); }
+  if (W) { ell(g, 16, 22, 5, 3, W); ell(g, 16, 32, 6, 5.5, W); }
+  if (o.stripes) for (const [x0, y0, x1, y1] of o.stripes) line(g, x0, y0, x1, y1, o.M);
+  // eyes
+  for (const ex of [9, 19]) {
+    rect(g, ex, 15, ex + 3, 18, E);
+    put(g, ex, 15, 'k'); put(g, ex + 3, 15, 'k'); put(g, ex, 18, A === a ? 'k' : (ex < 16 ? A : a)); put(g, ex + 3, 18, ex < 16 ? A : a);
+    for (let x = ex; x <= ex + 3; x++) put(g, x, 14, 'k');
+    if (o.lidded) for (let x = ex; x <= ex + 3; x++) put(g, x, 15, 'k');
+    rect(g, ex + 2, o.lidded ? 16 : 15, ex + 2, 18, 'k');
+    put(g, ex + 1, 16, 'w');
+    if (o.Eh) put(g, ex + 1, 18, o.Eh);
+  }
+  if (o.brow) { line(g, 9, 12, 12, 13, 'k'); line(g, 22, 12, 19, 13, 'k'); }
+  // nose & mouth
+  rect(g, 15, 20, 16, 20, 'p'); put(g, 14, 20, 'p'); put(g, 17, 20, 'p');
+  put(g, 15, 21, 'k'); put(g, 16, 21, 'k');
+  if (o.grin) { // cheeky open grin with a fang
+    for (let x = 12; x <= 19; x++) put(g, x, 22, 'k');
+    put(g, 11, 21, 'k'); put(g, 20, 21, 'k');
+    for (let x = 13; x <= 18; x++) put(g, x, 23, 'R'); put(g, 13, 23, 'w'); put(g, 18, 23, 'w');
+    for (let x = 13; x <= 18; x++) put(g, x, 24, 'k');
+  } else if (o.haughty) { for (let x = 14; x <= 17; x++) put(g, x, 22, 'k'); }
+  else { put(g, 14, 22, 'k'); put(g, 13, 22, 'k'); put(g, 17, 22, 'k'); put(g, 18, 22, 'k'); }
+  if (o.extra) o.extra(g);
+  return finish(g, (g2) => {
+    const wc = o.whisker || 'l';
+    line(g2, 11, 21, 1, 19, wc); line(g2, 11, 22, 1, 23, wc);
+    line(g2, 20, 21, 30, 19, wc); line(g2, 20, 22, 30, 23, wc);
+    if (o.post) o.post(g2);
+  });
+}
+PORTRAITS.cat_ginger = catPortrait({
+  A: 'O', a: 'b', H: 'f', W: 'i', E: 'L', Eh: 'f', M: 'B', notch: true, grin: true, brow: true,
+  stripes: [[14, 9, 14, 12], [16, 9, 16, 13], [18, 9, 18, 12], [7, 17, 9, 17], [7, 19, 9, 19], [22, 17, 24, 17], [22, 19, 24, 19], [6, 28, 9, 26], [24, 26, 27, 28], [5, 31, 8, 30], [24, 30, 27, 31]],
+});
+PORTRAITS.cat_sardine = catPortrait({
+  A: 'g', a: 'G', H: 'l', W: 'w', E: 'f', Eh: 'F',
+  stripes: [[15, 9, 15, 11], [17, 9, 17, 11]], M: 'G',
+  extra: (g) => { // blue sailor neckerchief
+    poly(g, [[8, 25], [24, 25], [16, 31]], 'C');
+    poly(g, [[16, 25], [24, 25], [16, 31]], 'u', isC('C'));
+    rect(g, 14, 25, 18, 27, 'u'); rect(g, 15, 26, 17, 26, 'w');
+  },
+});
+PORTRAITS.cat_snowpaw = catPortrait({
+  A: 'w', a: 'l', H: 'c', W: null, E: 'C', Eh: 'c', whisker: 'g',
+  post: (g) => { for (const [x, y] of [[12, 27], [20, 27], [16, 29]]) put(g, x, y, 'c'); },
+});
+PORTRAITS.cat_mittens = catPortrait({
+  A: 'i', a: 'y', H: 'w', W: 'w', E: 'V', Eh: 'v', fluffy: true, lidded: true, haughty: true, whisker: 'Y',
+  extra: (g) => {
+    // jewelled collar
+    for (let x = 8; x <= 24; x++) put(g, x, 26, 'R');
+    rect(g, 15, 26, 17, 28, 'F'); put(g, 16, 27, 'r');
+  },
+  post: (g) => { // tiny gold crown, tilted on the head
+    stamp(g, ['k.k.k', 'kFkFk.', 'kfFfFk', 'kFrFFk', 'kkkkkk'].map(r => r.padEnd(6, '.')), 13, 3);
+    put(g, 14, 4, 'f'); put(g, 16, 4, 'f');
+  },
+});
 
 module.exports = PORTRAITS;

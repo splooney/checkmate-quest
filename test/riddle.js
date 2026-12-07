@@ -11,7 +11,7 @@ const PZ = require('../src/puzzles.js');
   p.on('pageerror', (e) => errs.push(e.message));
   await p.route(/fonts\./, (r) => r.abort());
   await p.goto('http://localhost:8767/');
-  await p.evaluate(() => localStorage.setItem('cq-save', JSON.stringify({ map: 'village', x: 10, y: 10, dir: 'up', flags: {}, coins: 0, items: { owl: 1, scroll: 1 }, crowns: 0 })));
+  await p.evaluate(() => localStorage.setItem('cq-save', JSON.stringify({ map: 'village', x: 10, y: 10, dir: 'up', flags: {}, coins: 0, items: { owl: 1, scroll: 1 }, crowns: 0, joey: 1 })));
   await p.reload(); await p.waitForTimeout(400); await p.tap('#tCont'); await p.waitForTimeout(600);
   const A = async () => { await p.keyboard.press('KeyZ'); await p.waitForTimeout(150); };
   await A(); await p.waitForTimeout(600); await A(); // pick Yes

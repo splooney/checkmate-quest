@@ -58,6 +58,7 @@ const O = process.argv[2] || '/tmp/claude-0/s/306603855725/scratchpad';
     if (await p.locator('#menu').isVisible()) { await p.locator('#menu .it').first().click(); await p.waitForTimeout(200); }
     await p.screenshot({ path: O + '/j4-revive-targets.png' });
     const t = await p.evaluate(() => window.__cq.battle.trick && window.__cq.battle.trick.cands[0].sq);
+    if (!t) { console.log('NO TRICK. log:', await p.locator('#logLines').textContent(), '| menu visible:', await p.locator('#menu').isVisible(), '| items', JSON.stringify(await p.evaluate(() => window.__cq.state.items))); await p.screenshot({ path: O + '/j-fail.png' }); }
     await p.mouse.click(...sq(t)); await p.waitForTimeout(2500);
     const nAfter = await p.evaluate(() => window.__cq.battle.game.board().filter((x) => x && x.color === 'w').length);
     console.log(`revive on ${t}: white pieces ${nBefore} -> ${nAfter} (opponent may have replied with a capture)`);
