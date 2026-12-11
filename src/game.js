@@ -38,6 +38,7 @@ function objImg(n) {
   return spr(rows, k);
 }
 const pieceImg = (k) => spr(SP.pieces[k], 'p:' + k);
+const pieceShadow = (k) => spr(SP.pieces[k] && SP.pieces[k].map((r) => r.replace(/[^.]/g, 'k')), 'ps:' + k);
 const portImg = (n) => spr(SP.portraits[n] || SP.portraits.pawn_grunt, 'P:' + n);
 const uiImg = (n) => spr(SP.ui[n], 'u:' + n);
 function charImg(name, dir, f) {
@@ -231,7 +232,7 @@ function free(x, y, who) {
 const beaten = (d) => !!S.flags['t:' + d.id];
 const moved = (d) => (d.trainer && beaten(d)) || (d.gate && S.flags['g:' + d.id]);
 function loadMap(id, x, y, dir) {
-  map = WD.MAPS[id]; S.map = id;
+  map = WD.MAPS[id]; S.map = id; amb = [];
   P = { x, y, px: x * TS, py: y * TS, dir: dir || 'down', moving: false, f: 0, sprite: 'hero' };
   J = S.joey ? { x, y, px: x * TS, py: y * TS, dir: dir || 'down', moving: false, f: 0, sprite: 'joey', joey: 1 } : null;
   npcs = (map.npcs || []).map((d) => {
@@ -262,6 +263,7 @@ function startStep(e, dir) {
   const nx = e.x + dx, ny = e.y + dy;
   if (!free(nx, ny, e)) return false;
   e.moving = true; e.tx = nx; e.ty = ny; e.f ^= 1;
+  if (e === P && e.f) dustAt(e);
   if (e === P && J && !J.moving && (J.x !== e.x || J.y !== e.y || true)) { // Joey trots to where Kit just was
     if (J.x !== e.x || J.y !== e.y) { J.dir = e.x > J.x ? 'right' : e.x < J.x ? 'left' : e.y > J.y ? 'down' : 'up'; J.tx = e.x; J.ty = e.y; J.moving = true; }
   }
@@ -605,7 +607,43 @@ async function openMenu() {
 }
 
 // ---------- rendering ----------
-let lastCam = [0, 0], joeyHeart = 0;
+let lastCam = [0, 0], joeyHeart = 0, amb = [];
+// outdoor maps continue their border scenery past the edge instead of showing black
+const EDGE_OK = new Set(['T', 'P', 'i', '~', 'o', 'b', '.', ',', '*', 'n', 's', '=']);
+function edgeTile(x, y) {
+  const h = map.rows.length, w = map.rows[0].length;
+  const c = map.rows[Math.max(0, Math.min(h - 1, y))][Math.max(0, Math.min(w - 1, x))];
+  return EDGE_OK.has(c) ? c : undefined;
+}
+const rnd = (a, b) => a + Math.random() * (b - a);
+function ambient(camX, camY, water, lava) {
+  const th = map.theme, indoor = map.rows[0][0] === '#';
+  if (!amb.seeded) { amb.seeded = 1; // start with the screen already full of snow / leaves
+    const n = !indoor && th === 'snow' ? 140 : !indoor && th === 'woods' ? 10 : 0;
+    for (let i = 0; i < n; i++) amb.push(th === 'snow' ? { k: 'snow', x: camX + rnd(-20, VWpx + 20), y: camY + rnd(0, VHpx), vx: rnd(-.15, .15), vy: rnd(.35, .7), life: 600, c: Math.random() < .3 ? '#cfe3ff' : '#ffffff', s: Math.random() < .4 ? 2 : 1 }
+      : { k: 'leaf', x: camX + rnd(0, VWpx), y: camY + rnd(0, VHpx), vx: rnd(-.2, .2), vy: rnd(.3, .5), life: 700, c: ['#d9822b', '#e8b33c', '#6fa83a'][Math.random() * 3 | 0], s: 2, ph: rnd(0, 6) });
+  }
+  if (!indoor && th === 'snow' && frame % 2 === 0) amb.push({ k: 'snow', x: camX + rnd(-20, VWpx + 20), y: camY - 4, vx: rnd(-.15, .15), vy: rnd(.35, .7), life: 600, c: Math.random() < .3 ? '#cfe3ff' : '#ffffff', s: Math.random() < .4 ? 2 : 1 });
+  if (!indoor && th === 'woods' && frame % 18 === 0) amb.push({ k: 'leaf', x: camX + rnd(0, VWpx), y: camY - 4, vx: rnd(-.2, .2), vy: rnd(.3, .5), life: 700, c: ['#d9822b', '#e8b33c', '#6fa83a'][Math.random() * 3 | 0], s: 2, ph: rnd(0, 6) });
+  if (water.length && frame % 7 === 0) { const [x, y] = water[Math.random() * water.length | 0]; amb.push({ k: 'glint', x: x * TS + rnd(2, 13), y: y * TS + rnd(2, 13), vx: 0, vy: 0, life: 14, c: '#ffffff', s: 1 }); }
+  if (lava.length && frame % 2 === 0) { const [x, y] = lava[Math.random() * lava.length | 0]; amb.push({ k: 'ember', x: x * TS + rnd(2, 14), y: y * TS + rnd(4, 12), vx: rnd(-.15, .15), vy: rnd(-.7, -.35), life: rnd(45, 90), c: Math.random() < .5 ? '#ffb13c' : '#ff5a28', s: Math.random() < .35 ? 2 : 1 }); }
+  if (amb.length > 400) amb.splice(0, amb.length - 400);
+  const sd = amb.seeded; amb = amb.filter((a) => (a.life -= 1) > 0 && a.y < camY + VHpx + 8); amb.seeded = sd;
+  for (const a of amb) {
+    a.x += a.vx + (a.k === 'leaf' ? Math.sin(frame / 14 + a.ph) * .4 : a.k === 'snow' ? Math.sin(frame / 30 + a.x) * .1 : 0); a.y += a.vy;
+    if (a.k === 'dust') { a.vy *= .9; a.vx *= .9; }
+    const sx = Math.round(a.x - camX), sy = Math.round(a.y - camY);
+    cx.globalAlpha = a.k === 'glint' ? (a.life > 7 ? 1 : a.life / 7) : a.k === 'ember' || a.k === 'dust' ? Math.min(1, a.life / 12) : 1;
+    cx.fillStyle = a.c;
+    if (a.k === 'glint' && a.life > 5) { cx.fillRect(sx - 1, sy, 3, 1); cx.fillRect(sx, sy - 1, 1, 3); } else cx.fillRect(sx, sy, a.s, a.s);
+  }
+  cx.globalAlpha = 1;
+}
+function dustAt(e) {
+  if (!map || map.rows[0][0] === '#') return;
+  const c = map.theme === 'snow' ? '#ffffff' : '#d8c79a';
+  for (let i = 0; i < 3; i++) amb.push({ k: 'dust', x: e.px + 8 + rnd(-4, 4), y: e.py + 14 + rnd(-1, 1), vx: rnd(-.4, .4), vy: rnd(-.5, -.1), life: 14, c, s: 2 });
+}
 function render() {
   if (!map) return;
   const mw = map.rows[0].length * TS, mh = map.rows.length * TS;
@@ -615,12 +653,16 @@ function render() {
   camX = Math.round(camX); camY = Math.round(camY);
   cx.fillStyle = '#000'; cx.fillRect(0, 0, VWpx, VHpx);
   const x0 = Math.floor(camX / TS), y0 = Math.floor(camY / TS);
-  const wf = (frame >> 5) & 1;
+  const wf = (frame >> 5) & 1, water = [], lava = [], torches = [];
   for (let y = y0; y <= y0 + Math.ceil(VHpx / TS) + 1; y++) for (let x = x0; x <= x0 + Math.ceil(VWpx / TS) + 1; x++) {
-    const c = tileAt(map, x, y); if (c === undefined) continue;
+    let c = tileAt(map, x, y); const inside = c !== undefined; if (!inside) { c = edgeTile(x, y); if (c === undefined) continue; }
     let n = WD.LEGEND[c] && WD.LEGEND[c][0]; if (!n) continue;
-    if (n === 'water' && wf) n = 'water2';
+    if (n === 'water') { if (inside) water.push([x, y]); if (wf) n = 'water2'; } else if (n === 'lava') lava.push([x, y]); else if (n === 'torch') torches.push([x, y]);
     cx.drawImage(tileImg(n), x * TS - camX, y * TS - camY);
+  }
+  for (const [x, y] of torches) { // warm flickering light
+    const fl = ((frame >> 3) + x * 7 + y * 3) % 5 === 0 ? 1 : 0, gx = x * TS - camX + 8, gy = y * TS - camY + 8;
+    cx.fillStyle = 'rgba(255,170,70,.07)'; for (const r of [26 - fl * 2, 19 - fl, 12]) cx.fillRect(gx - r, gy - r + 6, r * 2, r * 2);
   }
   for (const o of map.objs || []) {
     let n = o.type === 'chest' ? (S.flags['c:' + o.id] ? 'chest_open' : 'chest') : o.type === 'riddle' ? 'statue'
@@ -644,6 +686,7 @@ function render() {
     }
     cx.drawImage(charImg(e.sprite, e.dir, walkF ? 1 : 0), Math.round(e.px - camX), Math.round(e.py - camY) - 2);
   }
+  ambient(camX, camY, water, lava);
   if (bubble) {
     const n = bubble.n, bx = n.px - camX + 4, by = n.py - camY - 16;
     cx.fillStyle = '#000'; cx.fillRect(bx - 1, by - 1, 10, 13); cx.fillStyle = '#fff'; cx.fillRect(bx, by, 8, 11);
@@ -741,8 +784,9 @@ function drawBoard() {
     const sq = sqName(i % 8, 7 - (i >> 3));
     if (B.drag && B.drag.from === sq && B.drag.moved) continue;
     if (B.anim && B.anim.to === sq) continue;
-    const [x, y] = sqXY(sq); bx.drawImage(pieceImg(p.color + p.type), x, y);
+    const [x, y] = sqXY(sq); bx.globalAlpha = .3; bx.drawImage(pieceShadow(p.color + p.type), x + 1, y + 1); bx.globalAlpha = 1; bx.drawImage(pieceImg(p.color + p.type), x, y);
   }
+  if (B.flash) { const [x, y] = sqXY(B.flash.sq); bx.fillStyle = `rgba(255,255,255,${(B.flash.n / 10 * .7).toFixed(2)})`; bx.fillRect(x, y, SQ, SQ); if (--B.flash.n <= 0) B.flash = null; }
   for (const m of B.targets) {
     const [x, y] = sqXY(m.to);
     bx.fillStyle = 'rgba(20,30,60,.55)';
@@ -759,12 +803,35 @@ function drawBoard() {
   if (B.anim) {
     const a = B.anim, t = Math.min(1, (performance.now() - a.t0) / a.dur), e = t * (2 - t);
     const [x0, y0] = sqXY(a.from), [x1, y1] = sqXY(a.to);
-    bx.drawImage(pieceImg(a.piece), Math.round(x0 + (x1 - x0) * e), Math.round(y0 + (y1 - y0) * e));
-    if (t >= 1) { B.anim = null; a.done && a.done(); }
+    const ax = Math.round(x0 + (x1 - x0) * e), ay = Math.round(y0 + (y1 - y0) * e), lift = Math.round(Math.sin(Math.PI * t) * Math.min(5, 1.5 + Math.hypot(x1 - x0, y1 - y0) / 16));
+    bx.globalAlpha = .3; bx.drawImage(pieceShadow(a.piece), ax + 1, ay + 1); bx.globalAlpha = 1;
+    bx.drawImage(pieceImg(a.piece), ax, ay - lift);
+    if (t >= 1) { B.anim = null; const land = a.land; a.done && a.done(); if (land) land(); }
+  }
+  if (B.parts && B.parts.length) {
+    B.parts = B.parts.filter((q) => --q.life > 0);
+    for (const q of B.parts) { q.x += q.vx; q.y += q.vy; q.vy += q.g; bx.globalAlpha = Math.min(1, q.life / 10); bx.fillStyle = q.c; bx.fillRect(Math.round(q.x), Math.round(q.y), q.s, q.s); }
+    bx.globalAlpha = 1;
   }
   if (B.drag && B.drag.moved) bx.drawImage(pieceImg(B.drag.piece), Math.round(B.drag.x - 8), Math.round(B.drag.y - 10));
 }
-function battleAnim() { if (B && (B.anim || B.hint || B.drag || B.trick)) drawBoard(); }
+function battleAnim() { if (B && (B.anim || B.hint || B.drag || B.trick || B.flash || (B.parts && B.parts.length))) drawBoard(); }
+// little pixel bursts on the board
+function burst(sq, colors, n, o = {}) {
+  if (!B) return; B.parts = B.parts || [];
+  const [x, y] = sqXY(sq);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = (o.speed || 1.2) * (.5 + Math.random());
+    B.parts.push({ x: x + 8, y: y + 9, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (o.up || .6), g: o.g == null ? .08 : o.g, life: (o.life || 22) + Math.random() * 10, c: colors[i % colors.length], s: Math.random() < .5 ? 2 : 1 });
+  }
+}
+function confetti() {
+  if (!B) return; B.parts = B.parts || [];
+  const cols = ['#ffd23c', '#ff5f7a', '#5fd3ff', '#7dff6a', '#ffffff', '#c58cff'];
+  for (let i = 0; i < 70; i++) B.parts.push({ x: rnd(OFF, OFF + SQ * 8), y: rnd(-30, 0), vx: rnd(-.3, .3), vy: rnd(.6, 1.4), g: .01, life: rnd(110, 170), c: cols[i % cols.length], s: 2 });
+}
+function shakeBoard() { bc.classList.remove('shake'); void bc.offsetWidth; bc.classList.add('shake'); }
+const PIECE_COLS = { w: ['#f4ead0', '#ffffff', '#e2cd98'], b: ['#2c2a44', '#55566e', '#10101e'] };
 
 function materialCp() { // material balance from the player's side, in centipawns
   let cp = 0; for (const p of B.game.board()) if (p) cp += (p.color === B.pc ? 100 : -100) * VAL[p.type]; return cp;
@@ -838,7 +905,7 @@ async function endBattle(result, reason) {
   B.over = true; B.busy = true; B.targets = []; B.sel = null; B.hint = null; updCaps(); drawBoard();
   AU.music(result === 'win' ? 'victory' : result === 'lose' ? 'defeat' : null);
   if (result !== 'win' && result !== 'lose') AU.sfx('select');
-  if (result === 'win') setHp(B.hp[0], 0); else if (result === 'lose') setHp(0, B.hp[1]);
+  if (result === 'win') { setHp(B.hp[0], 0); confetti(); } else if (result === 'lose') setHp(0, B.hp[1]);
   const bn = $('#banner');
   bn.innerHTML = `<b>${result === 'win' ? (B.puzzle ? 'Solved!' : 'Victory!') : result === 'lose' ? (B.puzzle ? 'Left' : 'Defeat') : 'Draw'}</b><span></span><button class="btn">Continue</button>`;
   bn.querySelector('span').textContent = reason;
@@ -865,6 +932,14 @@ function checkOver() {
 function afterMoveFx(m, byMe) {
   AU.sfx(m.flags.check ? 'check' : m.flags.castle ? 'castle' : m.promotion ? 'promote' : m.flags.capture ? 'capture' : 'move');
   B.last = m; updCaps();
+  const fx = () => {
+    if (!B) return;
+    if (m.captured) { B.flash = { sq: m.to, n: 10 }; burst(m.to, PIECE_COLS[m.color === 'w' ? 'b' : 'w'].concat(['#ffd23c', '#ffffff']), 24, { speed: 1.5 }); }
+    if (m.promotion) burst(m.to, ['#ffd23c', '#fff6a0', '#ffffff'], 18, { speed: 1, up: 1, life: 30 });
+    if (m.flags.castle) burst(m.to, ['#d8c79a', '#ffffff'], 8, { speed: .6, up: 0, g: 0 });
+    if (m.flags.check) shakeBoard();
+  };
+  if (B.anim && B.anim.to === m.to) B.anim.land = fx; else fx();
   if (B.puzzle) return;
   const t = B.def, q = t.quips || {};
   if (m.captured && VAL[m.captured] >= 3) {
@@ -1157,9 +1232,9 @@ function applyTrick(t, c) {
   const g = new Chess(c.fen);
   B.prevMoves = (segment ? segment + ' ' : '') + `[Joey: ${c.desc}]`;
   B.game = g; B.startPly = fenPly(c.fen); B.trick = null; B.sel = null; B.targets = []; B.hint = null;
-  if (t.item === 'fish') { B.last = { from: c.sq, to: c.sq }; AU.sfx('capture'); log(`Joey pounces! The ${c.desc}.`, 'g'); }
+  if (t.item === 'fish') { B.last = { from: c.sq, to: c.sq }; AU.sfx('capture'); B.flash = { sq: c.sq, n: 10 }; burst(c.sq, ['#46446a', '#2c2a44', '#ffffff', '#8fae3a'], 20, { speed: 1.5 }); log(`Joey pounces! The ${c.desc}.`, 'g'); }
   else if (t.item === 'yarn') { B.last = { from: c.from, to: c.sq }; B.anim = { from: c.from, to: c.sq, piece: c.piece, t0: performance.now(), dur: 260 }; AU.sfx('promote'); log(`Boing! The ${c.desc}.`, 'g'); }
-  else { B.last = { from: c.sq, to: c.sq }; AU.sfx('heal'); log(`Nine lives! ${c.desc[0].toUpperCase() + c.desc.slice(1)}.`, 'g'); }
+  else { B.last = { from: c.sq, to: c.sq }; AU.sfx('heal'); burst(c.sq, ['#ff9ad5', '#ffffff', '#ffd1f4'], 18, { speed: .8, up: 1.2, g: .02, life: 30 }); log(`Nine lives! ${c.desc[0].toUpperCase() + c.desc.slice(1)}.`, 'g'); }
   if (Math.random() < .6) { const q = B.def.quips || {}; log(`${B.def.name}: ${pick(['Hey! Is that cat allowed to do that?', 'No fair, a cat!', 'What a fluffy menace.', 'Shoo, kitty!'])}`, 'o'); }
   updCaps(); drawBoard();
   if (checkOver()) return;
@@ -1239,7 +1314,8 @@ const titleHook = (k) => {
 
 // read-only peek for automated tests
 window.__cq = { get battle() { return B; }, get state() { return S; }, get mode() { return mode; }, get map() { return S && S.map; },
-  _end(r) { if (B && !B.over) endBattle(r, 'test'); },
+  get amb() { return amb.length; },
+  _end(r) { if (B && !B.over) endBattle(r, 'test'); }, _burst(sq) { burst(sq, PIECE_COLS.b.concat(['#ffd23c', '#ffffff']), 24, { speed: 1.5 }); if (B) B.flash = { sq, n: 10 }; },
   tapTile(tx, ty) { const r = cv.getBoundingClientRect(); tapAt(r.left + (tx * TS + 8 - lastCam[0]) * scale, r.top + (ty * TS + 8 - lastCam[1]) * scale); } };
 // hot reload state
 try { window.claude?.hot?.snapshot(() => ({ save: S, playing: mode !== 'title' })); } catch (e) {}
