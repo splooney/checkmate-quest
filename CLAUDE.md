@@ -1,6 +1,6 @@
 # Checkmate Quest
 
-A retro 8-bit overworld RPG where every fight is a chess game, with Joey the cat as sidekick.
+A retro 16-bit overworld RPG where every fight is a chess game, with Joey the cat as sidekick.
 It's a static web app (PWA) hosted on GitHub Pages.
 
 ## Agent teams

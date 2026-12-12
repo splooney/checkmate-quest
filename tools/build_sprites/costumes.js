@@ -3,7 +3,7 @@
 // Each overlay frame is 16x16 (portrait 32x32), '.' = transparent everywhere except the costume.
 // Joey's head does not move between frames, so per view we place the costume at fixed anchors;
 // sit frames are the walk frames shifted up by 1 row. Dangling ends swing on walk frame 1.
-const { grid, put, rect, poly, line, ell, toRows, mirror, get } = require('./lib');
+const { grid, put, rect, poly, line, ell, toRows, mirror, get, enhance, volume } = require('./lib');
 const chars = require('./chars');
 const portraits = require('./portraits');
 
@@ -132,6 +132,7 @@ const ICON = {
   crown: ['...k....', 'k.kfk..k', 'kfkfkkfk', 'kfFrfFfk', 'kFFFFFFk', 'kkkkkkkk', '........', '........'],
 };
 
+const fromRowsSafe = (rows) => rows.map(r => r.split(''));
 const costumes = {};
 for (const id of Object.keys(DEF)) {
   const c = { walk: {}, sit: {} };
@@ -139,10 +140,12 @@ for (const id of Object.keys(DEF)) {
     for (const v of ['down', 'up', 'left']) {
       c[set][v] = [0, 1].map(f => frame(id, v, set === 'walk' ? f : 0, dy, chars[src][v][f]));
     }
+    // right mirrors left; the 16-bit pass runs after mirroring so light still comes from the top-left
     c[set].right = c[set].left.map(mirror);
+    for (const d of ['down', 'up', 'left', 'right']) c[set][d] = c[set][d].map(f => enhance(f));
   }
-  c.portrait = PORT[id]();
-  c.icon = ICON[id];
+  c.portrait = toRows(enhance(volume(fromRowsSafe(PORT[id]())), { bands: true }));
+  c.icon = enhance(ICON[id]);
   costumes[id] = c;
 }
 module.exports = costumes;

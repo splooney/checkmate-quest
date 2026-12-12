@@ -692,10 +692,12 @@ function render() {
     if (n === 'water') { if (inside) water.push([x, y]); if (wf) n = 'water2'; } else if (n === 'lava') lava.push([x, y]); else if (n === 'torch') torches.push([x, y]);
     cx.drawImage(tileImg(n), x * TS - camX, y * TS - camY);
   }
+  cx.save(); cx.beginPath(); cx.rect(-camX, -camY, mw, mh); cx.clip(); // keep light inside the map
   for (const [x, y] of torches) { // warm flickering light
     const fl = ((frame >> 3) + x * 7 + y * 3) % 5 === 0 ? 1 : 0, gx = x * TS - camX + 8, gy = y * TS - camY + 8;
     cx.fillStyle = 'rgba(255,170,70,.07)'; for (const r of [26 - fl * 2, 19 - fl, 12]) cx.fillRect(gx - r, gy - r + 6, r * 2, r * 2);
   }
+  cx.restore();
   for (const o of map.objs || []) {
     let n = o.type === 'chest' ? (S.flags['c:' + o.id] ? 'chest_open' : 'chest') : o.type === 'riddle' ? 'statue'
       : o.type === 'trophy' ? (S.flags['t:' + o.of] ? o.tile : 'plinth') : o.type === 'records' || o.type === 'wardrobe' ? o.type : 'sign';

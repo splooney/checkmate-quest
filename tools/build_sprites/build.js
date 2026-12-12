@@ -3,7 +3,7 @@
 // Usage: node tools/build_sprites/build.js
 const fs = require('fs');
 const path = require('path');
-const { PALETTE } = require('./lib');
+const { PALETTE, enhance } = require('./lib');
 
 const ui = {
   heart: [
@@ -120,6 +120,9 @@ const ui = {
 };
 // key: fix the hole (transparent) -- '.' inside is fine (transparent bg)
 
+// 16-bit pass on the item icons
+for (const k of Object.keys(ui)) ui[k] = enhance(ui[k]);
+
 const SPRITES = {
   palette: PALETTE,
   tiles: require('./tiles'),
@@ -154,6 +157,13 @@ for (const [n, c] of Object.entries(SPRITES.chars)) for (const d of ['down', 'up
 for (const [n, p] of Object.entries(SPRITES.pieces)) v(`pieces.${n}`, p, 16, 16);
 for (const [n, p] of Object.entries(SPRITES.portraits)) v(`portraits.${n}`, p, 32, 32);
 for (const [n, p] of Object.entries(SPRITES.ui)) v(`ui.${n}`, p, 8, 8);
+// object tiles are keyed against grass in game: their own pixels must never use grass-only colours
+const GRASS_KEYS = '12345';
+for (const n of 'chest chest_open statue sign plinth trophy_gold trophy_cat shard crown_case wardrobe records'.split(' ')) {
+  const t = SPRITES.tiles[n], gr = SPRITES.tiles.grass;
+  if (!t) continue;
+  t.forEach((r, y) => { for (let x = 0; x < 16; x++) if (r[x] !== gr[y][x] && GRASS_KEYS.includes(r[x])) errors.push(`tiles.${n}[${y}][${x}]: grass colour inside object`); });
+}
 for (const [n, c] of Object.entries(SPRITES.costumes)) {
   for (const set of ['walk', 'sit']) for (const d of ['down', 'up', 'left', 'right']) {
     if (!c[set] || !c[set][d] || c[set][d].length !== 2) errors.push(`costumes.${n}.${set}.${d}: need 2 frames`);

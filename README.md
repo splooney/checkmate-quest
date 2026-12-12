@@ -1,6 +1,6 @@
 # Checkmate Quest
 
-An 8-bit overworld adventure where every battle is a game of chess. Walk around Rankfall by tapping or clicking,
+A 16-bit overworld adventure where every battle is a game of chess. Walk around Rankfall by tapping or clicking,
 challenge villagers, rangers, sailors and frost mages, beat three bosses for crown shards, and face King Vorlund.
 
 Opponents are rated like chess players (Elo). Pick a difficulty when you start (Beginner, Intermediate,

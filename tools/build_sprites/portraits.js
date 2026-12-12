@@ -1,6 +1,6 @@
 'use strict';
 // 32x32 battle portraits (busts), built from shapes then outlined.
-const { grid, put, get, rect, ell, poly, line, outline, toRows, stamp } = require('./lib');
+const { grid, put, get, rect, ell, poly, line, outline, toRows, stamp, enhance, volume } = require('./lib');
 
 const W = 32;
 const P = () => grid(W, W);
@@ -68,7 +68,9 @@ function edge(g, a, b, c) {
 function finish(g, extra) {
   outline(g, 'k');
   if (extra) extra(g);
-  return toRows(g);
+  // 16-bit pass: soft two-band shading from the top-left, rim light and selective outlines
+  const keep = ['w', 'j', '>'];
+  return toRows(enhance(volume(g, { keep }), { bands: true, keep }));
 }
 
 const PORTRAITS = {};

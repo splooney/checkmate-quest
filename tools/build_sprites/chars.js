@@ -1215,5 +1215,6 @@ for (const [name, def] of Object.entries(RIVALS)) {
 }
 // ---------------- 16-bit pass: top-left light + selective outlines on every frame ----------------
 const { enhance: _enhance } = require('./lib');
-for (const c of Object.values(chars)) for (const d of ['down', 'up', 'left', 'right']) c[d] = c[d].map(f => _enhance(f));
+const { volume: _volume } = require('./lib');
+for (const c of Object.values(chars)) for (const d of ['down', 'up', 'left', 'right']) c[d] = c[d].map(f => _enhance(_volume(f, { min: 10, dark: 0.35, light: -0.6 })));
 module.exports = chars;

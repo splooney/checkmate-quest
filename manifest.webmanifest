@@ -1,7 +1,7 @@
 {
   "name": "Checkmate Quest",
   "short_name": "Checkmate Quest",
-  "description": "An 8-bit adventure where every battle is a game of chess.",
+  "description": "A 16-bit adventure where every battle is a game of chess.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

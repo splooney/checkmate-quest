@@ -280,11 +280,49 @@ function enhance(src, opts = {}) {
       const litSide = at(x, y - 1) === '.' || at(x - 1, y) === '.';
       const fromDarkSide = at(x, y + 1) === '.' || at(x + 1, y) === '.';
       let c = r[0];
-      if (litSide && !fromDarkSide && i >= 3) c = r[i - 2];
+      if (litSide && !fromDarkSide && i >= 3) c = r[Math.max(1, i - 3)];
       if (r[0] !== 'k' || c !== r[0]) out[y][x] = c;
     }
   }
   return Array.isArray(src[0]) ? out : out.map(r => r.join(''));
 }
 
-module.exports = { RAMPS, enhance, PALETTE, grid, clone, fromRows, toRows, check, put, putw, get, stamp, mirror, rect, ell, poly, line, outline, recolor, rng };
+// Volume shading for larger shapes: each connected region of one material gets darker toward its
+// bottom-right and lighter toward its top-left (dithered at the band edges).
+function volume(src, opts = {}) {
+  const g = Array.isArray(src[0]) ? src.map(r => r.slice()) : src.map(r => r.split(''));
+  const h = g.length, w = g[0].length, ridx = RIDX, keep = new Set(opts.keep || []);
+  const min = opts.min || 14, dk = opts.dark == null ? 0.3 : opts.dark, lt = opts.light == null ? -0.55 : opts.light;
+  const seen = g.map(r => r.map(() => false));
+  const out = g.map(r => r.slice());
+  for (let y0 = 0; y0 < h; y0++) for (let x0 = 0; x0 < w; x0++) {
+    const v0 = g[y0][x0];
+    if (seen[y0][x0] || v0 === '.' || v0 === 'k' || keep.has(v0) || !ridx[v0]) continue;
+    const ramp = ridx[v0][0], pts = [], st = [[x0, y0]];
+    seen[y0][x0] = true;
+    while (st.length) {
+      const [x, y] = st.pop(); pts.push([x, y]);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h || seen[ny][nx]) continue;
+        const v = g[ny][nx];
+        if (v === '.' || v === 'k' || keep.has(v) || !ridx[v] || ridx[v][0] !== ramp) continue;
+        seen[ny][nx] = true; st.push([nx, ny]);
+      }
+    }
+    if (pts.length < min) continue;
+    let x1 = w, x2 = 0, y1 = h, y2 = 0;
+    for (const [x, y] of pts) { x1 = Math.min(x1, x); x2 = Math.max(x2, x); y1 = Math.min(y1, y); y2 = Math.max(y2, y); }
+    const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2, sw = Math.max(1, (x2 - x1) / 2), sh = Math.max(1, (y2 - y1) / 2);
+    for (const [x, y] of pts) {
+      const [r, i] = ridx[g[y][x]];
+      const u = 0.6 * (x - cx) / sw + 0.4 * (y - cy) / sh;
+      const d = ((x + y) & 1) ? 0.035 : -0.035;
+      if (u + d > dk && i > 1) out[y][x] = r[i - 1];
+      else if (u + d < lt && i + 1 < r.length) out[y][x] = r[i + 1];
+    }
+  }
+  return Array.isArray(src[0]) ? out : out.map(r => r.join(''));
+}
+
+module.exports = { RAMPS, enhance, volume, PALETTE, grid, clone, fromRows, toRows, check, put, putw, get, stamp, mirror, rect, ell, poly, line, outline, recolor, rng };
