@@ -249,7 +249,12 @@ function showArea(name) {
   const a = $('#area'); a.textContent = name; a.classList.remove('hide'); a.style.opacity = 1;
   clearTimeout(areaT); areaT = setTimeout(() => { a.style.opacity = 0; setTimeout(() => a.classList.add('hide'), 600); }, 1800);
 }
+function setKeys() {
+  const k = $('#keys');
+  k.textContent = mode === 'title' ? 'Tip: tap New game to start. Your progress saves in this browser.' : mode === 'battle' ? 'Tap a piece, then the square to move it to. The Joey button opens his tricks.' : 'Tap where to walk. Tap people, signs and chests to use them. Tap to continue text. Keyboard works too.';
+}
 function updHud() {
+  setKeys();
   const h = $('#hud'); h.classList.toggle('hide', mode === 'title'); $('#menuBtn').classList.toggle('hide', mode === 'title');
   $('#hudCrown').innerHTML = `<img alt="" src="${imgURL(uiImg('crown'), 'crown')}">${S.crowns}/${WD.CROWNS_NEEDED}`;
   $('#hudElo').textContent = `Kit ${S.elo}` + (S.joey ? `  Joey ${S.joeyElo}` : '');
@@ -639,6 +644,32 @@ function ambient(camX, camY, water, lava) {
   }
   cx.globalAlpha = 1;
 }
+// 16-bit style lighting: per-area colour grading, torch / lava light, vignette
+const lightCv = document.createElement('canvas'), lx = lightCv.getContext('2d');
+function lighting(camX, camY, torches, lava) {
+  const th = map.theme, indoor = map.rows[0][0] === '#', W = VWpx, H = VHpx;
+  const grade = { village: ['rgba(255,226,150,.16)', 'rgba(255,190,120,0)'], woods: ['rgba(190,255,150,.10)', 'rgba(10,50,30,.22)'], harbor: ['rgba(255,220,170,.14)', 'rgba(40,90,160,.10)'], snow: ['rgba(220,240,255,.18)', 'rgba(90,130,210,.16)'], castle: ['rgba(60,0,60,.10)', 'rgba(20,0,30,.30)'] }[th];
+  if (grade && !(indoor && th !== 'castle')) { const g = cx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, grade[0]); g.addColorStop(1, grade[1]); cx.fillStyle = g; cx.fillRect(0, 0, W, H); }
+  if (th === 'woods' && !indoor) { // dappled sunlight drifting through the canopy
+    cx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 6; i++) { const x = ((i * 97 + frame * .15) % (W + 80)) - 40, y = (i * 61) % H + Math.sin(frame / 90 + i) * 10; const g = cx.createRadialGradient(x, y, 0, x, y, 28); g.addColorStop(0, 'rgba(255,250,190,.10)'); g.addColorStop(1, 'rgba(255,250,190,0)'); cx.fillStyle = g; cx.fillRect(x - 28, y - 28, 56, 56); }
+    cx.globalCompositeOperation = 'source-over';
+  }
+  const dark = th === 'castle' ? .42 : indoor ? .16 : 0;
+  if (dark) { // darkness with light pools around torches and lava
+    if (lightCv.width !== W || lightCv.height !== H) { lightCv.width = W; lightCv.height = H; }
+    lx.globalCompositeOperation = 'source-over'; lx.clearRect(0, 0, W, H); lx.fillStyle = `rgba(8,4,24,${dark})`; lx.fillRect(0, 0, W, H);
+    lx.globalCompositeOperation = 'destination-out';
+    const hole = (x, y, r) => { const g = lx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(.6, 'rgba(0,0,0,.6)'); g.addColorStop(1, 'rgba(0,0,0,0)'); lx.fillStyle = g; lx.fillRect(x - r, y - r, r * 2, r * 2); };
+    const fl = Math.sin(frame / 6) * 2 + (Math.random() < .1 ? 2 : 0);
+    for (const [x, y] of torches) hole(x * TS - camX + 8, y * TS - camY + 14, 46 + fl);
+    for (const [x, y] of lava) hole(x * TS - camX + 8, y * TS - camY + 8, 22);
+    hole(P.px - camX + 8, P.py - camY + 8, 40);
+    cx.drawImage(lightCv, 0, 0);
+  }
+  const v = cx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.max(W, H) * .75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(0,0,0,${indoor ? .35 : .22})`); cx.fillStyle = v; cx.fillRect(0, 0, W, H);
+}
 function dustAt(e) {
   if (!map || map.rows[0][0] === '#') return;
   const c = map.theme === 'snow' ? '#ffffff' : '#d8c79a';
@@ -651,12 +682,13 @@ function render() {
   camX = mw <= VWpx ? (mw - VWpx) / 2 : Math.max(0, Math.min(mw - VWpx, camX));
   camY = mh <= VHpx ? (mh - VHpx) / 2 : Math.max(0, Math.min(mh - VHpx, camY));
   camX = Math.round(camX); camY = Math.round(camY);
-  cx.fillStyle = '#000'; cx.fillRect(0, 0, VWpx, VHpx);
+  cx.fillStyle = '#07050f'; cx.fillRect(0, 0, VWpx, VHpx);
   const x0 = Math.floor(camX / TS), y0 = Math.floor(camY / TS);
   const wf = (frame >> 5) & 1, water = [], lava = [], torches = [];
   for (let y = y0; y <= y0 + Math.ceil(VHpx / TS) + 1; y++) for (let x = x0; x <= x0 + Math.ceil(VWpx / TS) + 1; x++) {
     let c = tileAt(map, x, y); const inside = c !== undefined; if (!inside) { c = edgeTile(x, y); if (c === undefined) continue; }
     let n = WD.LEGEND[c] && WD.LEGEND[c][0]; if (!n) continue;
+    if (c === '.' && SP.tiles.grass2 && ((x * 73856093) ^ (y * 19349663)) % 7 === 0) n = 'grass2';
     if (n === 'water') { if (inside) water.push([x, y]); if (wf) n = 'water2'; } else if (n === 'lava') lava.push([x, y]); else if (n === 'torch') torches.push([x, y]);
     cx.drawImage(tileImg(n), x * TS - camX, y * TS - camY);
   }
@@ -687,6 +719,7 @@ function render() {
     cx.drawImage(charImg(e.sprite, e.dir, walkF ? 1 : 0), Math.round(e.px - camX), Math.round(e.py - camY) - 2);
   }
   ambient(camX, camY, water, lava);
+  lighting(camX, camY, torches, lava);
   if (bubble) {
     const n = bubble.n, bx = n.px - camX + 4, by = n.py - camY - 16;
     cx.fillStyle = '#000'; cx.fillRect(bx - 1, by - 1, 10, 13); cx.fillStyle = '#fff'; cx.fillRect(bx, by, 8, 11);
@@ -772,6 +805,8 @@ function drawBoard() {
   for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
     const [x, y] = sqXY(sqName(f, r));
     bx.fillStyle = (f + r) % 2 ? L : D; bx.fillRect(x, y, SQ, SQ);
+    bx.fillStyle = 'rgba(255,255,255,.13)'; bx.fillRect(x, y, SQ, 1); bx.fillRect(x, y, 1, SQ);
+    bx.fillStyle = 'rgba(0,0,0,.13)'; bx.fillRect(x, y + SQ - 1, SQ, 1); bx.fillRect(x + SQ - 1, y, 1, SQ);
   }
   const hl = (sq, col) => { const [x, y] = sqXY(sq); bx.fillStyle = col; bx.fillRect(x, y, SQ, SQ); };
   if (B.last) { hl(B.last.from, 'rgba(255,220,60,.42)'); hl(B.last.to, 'rgba(255,220,60,.55)'); }
@@ -787,6 +822,7 @@ function drawBoard() {
     const [x, y] = sqXY(sq); bx.globalAlpha = .3; bx.drawImage(pieceShadow(p.color + p.type), x + 1, y + 1); bx.globalAlpha = 1; bx.drawImage(pieceImg(p.color + p.type), x, y);
   }
   if (B.flash) { const [x, y] = sqXY(B.flash.sq); bx.fillStyle = `rgba(255,255,255,${(B.flash.n / 10 * .7).toFixed(2)})`; bx.fillRect(x, y, SQ, SQ); if (--B.flash.n <= 0) B.flash = null; }
+  drawGimmicks();
   for (const m of B.targets) {
     const [x, y] = sqXY(m.to);
     bx.fillStyle = 'rgba(20,30,60,.55)';
@@ -815,7 +851,7 @@ function drawBoard() {
   }
   if (B.drag && B.drag.moved) bx.drawImage(pieceImg(B.drag.piece), Math.round(B.drag.x - 8), Math.round(B.drag.y - 10));
 }
-function battleAnim() { if (B && (B.anim || B.hint || B.drag || B.trick || B.flash || (B.parts && B.parts.length))) drawBoard(); }
+function battleAnim() { if (B && (B.anim || B.hint || B.drag || B.trick || B.flash || (B.parts && B.parts.length) || (B.gim && (B.gim.fog > 0 || B.gim.locks.length)))) drawBoard(); }
 // little pixel bursts on the board
 function burst(sq, colors, n, o = {}) {
   if (!B) return; B.parts = B.parts || [];
@@ -840,7 +876,8 @@ function hpFrom(cp) { const s = 1 / (1 + Math.exp(-cp / 380)); return [Math.min(
 function setHp(me, op) {
   B.hp = [me, op];
   const col = (v) => v > 50 ? '#5fd068' : v > 22 ? '#f5c542' : '#e8453c';
-  const a = $('#meHp'), b = $('#oppHp'); a.style.width = me + '%'; a.style.background = col(me); b.style.width = op + '%'; b.style.background = col(op);
+  const a = $('#meHp'), b = $('#oppHp'); a.style.width = me + '%'; a.style.backgroundColor = col(me); b.style.width = op + '%'; b.style.backgroundColor = col(op);
+  $('#meHpT').style.width = me + '%'; $('#oppHpT').style.width = op + '%';
 }
 function capsHTML(color) {
   // pieces of `color` that have been captured
@@ -855,7 +892,7 @@ function updCaps() {
   const [hm, mm] = capsHTML(op), [ho, mo] = capsHTML(me);
   $('#meCaps').innerHTML = hm + (mm > mo ? `<span>+${mm - mo}</span>` : '');
   $('#oppCaps').innerHTML = ho + (mo > mm ? `<span>+${mo - mm}</span>` : '');
-  const mv = $('#moves'); mv.textContent = moveText(); mv.scrollLeft = mv.scrollWidth;
+  const mv = $('#moves'); mv.textContent = moveText(); mv.scrollLeft = mv.scrollWidth; mv.scrollTop = mv.scrollHeight;
   $('#cHint').textContent = `Owl ${S.items.owl}`; $('#cUndo').textContent = `Undo ${S.items.scroll}`;
   $('#cJoey').disabled = !!B.puzzle || B.over || (!B.trick && !(B.game.turn() === B.pc && !B.busy));
   $('#cJoey').classList.toggle('on', !!B.trick);
@@ -881,6 +918,7 @@ function battle(def, music) {
     const pc = pz ? game.turn() : (def.color || 'w');
     B = { def, game, pc, flip: pc === 'b', sel: null, targets: [], last: null, hint: null, drag: null, anim: null, busy: false, over: false,
       theme: WD.THEMES[pz ? 'riddle' : map.theme] || WD.THEMES.village, puzzle: pz, pzI: 0, resolve, startPly: fenPly(game.fen()), prevMoves: '', trick: null, stareUsed: false, hp: [100, 100] };
+    B.gim = gimInit(def);
     // transition: flash
     AU.sfx('encounter');
     for (let i = 0; i < 3; i++) { await fade(true, true); await fade(false); }
@@ -892,7 +930,7 @@ function battle(def, music) {
     drawPort($('#oppPort'), def.portrait); drawPort($('#mePort'), def.joey ? 'joey' : 'hero');
     const jp = $('#joeyPort'); jp.classList.toggle('hide', !S.joey || !!pz || !!def.joey); if (S.joey && SP.portraits.joey) drawPort(jp, 'joey');
     $('#logLines').innerHTML = ''; $('#banner').classList.add('hide'); $('#promo').classList.add('hide');
-    bEl.classList.remove('hide'); $('#hud').classList.add('hide'); $('#menuBtn').classList.add('hide');
+    bEl.classList.remove('hide', 'enter'); void bEl.offsetWidth; bEl.classList.add('enter'); setTimeout(() => bEl.classList.remove('enter'), 900); setKeys(); $('#hud').classList.add('hide'); $('#menuBtn').classList.add('hide');
     layoutBattle(); requestAnimationFrame(layoutBattle);
     setHp(100, 100); updCaps(); drawBoard();
     if (pz) log(`${pc === 'w' ? 'White' : 'Black'} to move. ${pz.theme}.`, 'g');
@@ -917,7 +955,7 @@ async function endBattle(result, reason) {
   });
   killWorker();
   await fade(true);
-  bEl.classList.add('hide'); mode = 'script'; updHud(); render();
+  bEl.classList.add('hide'); mode = 'script'; setKeys(); updHud(); render();
   const res = B.resolve; B = null;
   await fade(false);
   res(result);
@@ -948,7 +986,127 @@ function afterMoveFx(m, byMe) {
   } else if (!byMe && m.flags.check && Math.random() < .6) log(`${t.name}: Check!`, 'o');
 }
 
-function legalFrom(sq) { return B.game.movesFrom(sq); }
+function legalFrom(sq) { return lockAt(sq) ? [] : B.game.movesFrom(sq); }
+
+// ---------- opponent gimmicks ----------
+// Each special opponent has one trick. Off on Beginner; used once (twice on Expert/Grandmaster), always announced.
+const GIMMICKS = {
+  snare: { name: 'Bramble Snare', kind: 'lock', look: 'vine', turns: 2, say: 'Thornwick snaps his fingers. Thorny vines wrap around your {p} on {sq}! It cannot move for {n} turns.' },
+  freeze: { name: 'Deep Freeze', kind: 'lock', look: 'ice', turns: 3, say: 'Glacia breathes frost. Your {p} on {sq} is frozen solid for {n} turns!' },
+  snowpounce: { name: 'Snow Pounce', kind: 'lock', look: 'ice', turns: 2, say: 'Snowpaw pounces out of nowhere and pins your {p} on {sq} under a pile of snow for {n} turns!' },
+  cannon: { name: 'Cannon Shot', kind: 'remove', types: 'p', say: 'BOOM! Captain Brine fires a cannon. Your pawn on {sq} is blasted off the board!' },
+  swipe: { name: 'Fish Swipe', kind: 'remove', types: 'p', say: 'Sardine swipes with a fishy paw. Your pawn on {sq} goes flying!' },
+  pounce: { name: 'Royal Pounce', kind: 'remove', types: 'nb', say: 'Lord Mittens pounces like a Fish Treat in reverse! Your {p} on {sq} is swatted away.' },
+  fog: { name: 'Witch Fog', kind: 'fog', turns: 3, say: '{name} stirs her cauldron. A thick fog rolls over the far side of the board for {n} turns!' },
+  decree: { name: 'Royal Decree', kind: 'decree', say: 'King Vorlund raises his sceptre. "I DECREE that move never happened!" Your capture and his last move are taken back.' }
+};
+function gimInit(def) {
+  const g = def.gimmick && GIMMICKS[def.gimmick];
+  const lvl = WD.DIFFICULTY.findIndex((d) => d.key === S.diff);
+  return { g, left: g && lvl > 0 && !def.puzzle ? (lvl >= 3 ? 2 : 1) : 0, bonus: lvl >= 3 ? 1 : 0, locks: [], fog: 0, cool: 0 };
+}
+function lockAt(sq) { return B && B.gim && B.gim.locks.find((l) => l.sq === sq); }
+function myMovesUnlocked() { return B.game.moves().filter((m) => !lockAt(m.from)); }
+function gimFill(t, o) { return t.replace(/\{(\w+)\}/g, (_, k) => o[k] != null ? o[k] : ''); }
+function gimAnnounce(G, o) {
+  log(`${G.name}! ${gimFill(G.say, Object.assign({ name: B.def.name }, o))}`, 'o');
+  const q = B.def.quips || {}; if (q.good && Math.random() < .5) log(`${B.def.name}: ${pick(q.good)}`, 'o');
+}
+// called after each of the player's moves
+function gimAfterMyMove(m) {
+  const G = B.gim; if (!G) return;
+  for (const l of G.locks) if (m && m.from === l.sq) l.turns = 0;
+  G.locks = G.locks.filter((l) => --l.turns > 0);
+  if (G.fog > 0) G.fog--;
+}
+// start of the opponent's turn: maybe use the gimmick. Returns true if the board changed.
+async function gimmickTurn() {
+  const G = B.gim; if (!G || !G.g || G.left <= 0 || B.puzzle) return false;
+  // drop locks on pieces that were captured
+  G.locks = G.locks.filter((l) => { const p = B.game.get(l.sq); return p && p.color === B.pc; });
+  const ply = B.game.history().length + B.startPly, gm = G.g;
+  if (gm.kind === 'decree') {
+    const h = B.game.history(), last = h[h.length - 1];
+    if (!last || last.color !== B.pc || !last.captured || VAL[last.captured] < 3 || h.length < 2) return false;
+    if (!G.force && Math.random() > .75) return false;
+    G.force = false;
+    await gimPause();
+    B.game.undo(); B.game.undo(); B.last = null; B.hint = null; G.left--;
+    AU.sfx('encounter'); shakeBoard(); B.flash = { sq: last.to, n: 10 }; burst(last.to, ['#ffd23c', '#c58cff', '#ffffff'], 26, { speed: 1.4 });
+    gimAnnounce(gm, {}); updCaps(); drawBoard(); setHp(...hpFrom(materialCp()));
+    return true;
+  }
+  if (G.cool > 0) { G.cool--; return false; }
+  if (!G.force && (ply < 8 || Math.random() > .3)) return false;
+  G.force = false;
+  const me = B.pc, board = B.game.board();
+  if (gm.kind === 'lock') {
+    const cands = [];
+    board.forEach((p, i) => { const sq = idxSq(i); if (p && p.color === me && p.type !== 'k' && !lockAt(sq) && 'qrbn'.includes(p.type)) cands.push(sq); });
+    if (!cands.length) return false;
+    // the player must keep at least one legal move. Check from the player's side after the opponent moves: approximate with now
+    const sq = pick(cands), p = B.game.get(sq), n = gm.turns + G.bonus;
+    await gimPause();
+    G.locks.push({ sq, turns: n + 1, look: gm.look }); G.left--; G.cool = 4;
+    AU.sfx(gm.look === 'ice' ? 'heal' : 'capture'); burst(sq, gm.look === 'ice' ? ['#cfefff', '#ffffff', '#7fc8ff'] : ['#4f8a2c', '#7fbf3a', '#2f5a1c'], 20, { speed: .9, up: .3 });
+    gimAnnounce(gm, { p: PNAME[p.type], sq, n }); drawBoard();
+    return false; // the position is unchanged, the opponent still moves
+  }
+  if (gm.kind === 'remove') {
+    const cands = [];
+    board.forEach((p, i) => {
+      if (!p || p.color !== me || !gm.types.includes(p.type)) return;
+      const fen = trickFen((a) => { a[i] = null; }, false);
+      if (fen) cands.push({ sq: idxSq(i), fen, p });
+    });
+    if (!cands.length) return false;
+    const c = pick(cands);
+    await gimPause();
+    const seg = moveText();
+    B.prevMoves = (seg ? seg + ' ' : '') + `[${B.def.name}: ${gm.name.toLowerCase()} on ${c.sq}]`;
+    B.game = new Chess(c.fen); B.startPly = fenPly(c.fen); B.last = { from: c.sq, to: c.sq }; B.hint = null; G.left--; G.cool = 4;
+    AU.sfx('capture'); shakeBoard(); B.flash = { sq: c.sq, n: 10 }; burst(c.sq, PIECE_COLS[me].concat(['#ff8a3c', '#ffd23c']), 26, { speed: 1.7 });
+    gimAnnounce(gm, { p: PNAME[c.p.type], sq: c.sq }); updCaps(); drawBoard(); setHp(...hpFrom(materialCp()));
+    return true;
+  }
+  if (gm.kind === 'fog') {
+    await gimPause();
+    const n = gm.turns + G.bonus; G.fog = n + 1; G.left--; G.cool = 6;
+    AU.sfx('heal'); gimAnnounce(gm, { n }); drawBoard();
+    return false;
+  }
+  return false;
+}
+const gimPause = () => new Promise((r) => setTimeout(r, 380));
+function drawGimmicks() {
+  const G = B.gim; if (!G) return;
+  for (const l of G.locks) {
+    const [x, y] = sqXY(l.sq);
+    if (l.look === 'ice') { // a clear block of ice over the piece
+      bx.fillStyle = 'rgba(185,232,255,.55)'; bx.fillRect(x, y, SQ, SQ);
+      bx.fillStyle = 'rgba(255,255,255,.9)'; bx.fillRect(x + 1, y + 1, 6, 1); bx.fillRect(x + 1, y + 1, 1, 6); bx.fillRect(x + 3, y + 3, 2, 1); bx.fillRect(x + 12, y + 13, 3, 1); bx.fillRect(x + 14, y + 10, 1, 3);
+      bx.strokeStyle = '#e8f8ff'; bx.lineWidth = 1; bx.strokeRect(x + .5, y + .5, SQ - 1, SQ - 1); bx.strokeStyle = '#5fb4f0'; bx.strokeRect(x + 1.5, y + 1.5, SQ - 3, SQ - 3);
+      if ((frame >> 4) % 6 === 0) { bx.fillStyle = '#fff'; bx.fillRect(x + 10, y + 3, 1, 3); bx.fillRect(x + 9, y + 4, 3, 1); }
+    } else { // thorny vines wrapped around the square and the piece
+      const g1 = '#2f6a1c', g2 = '#5fae32', w = Math.round(Math.sin(frame / 25) * .6);
+      bx.fillStyle = g1; bx.fillRect(x, y, SQ, 2); bx.fillRect(x, y + SQ - 2, SQ, 2); bx.fillRect(x, y, 2, SQ); bx.fillRect(x + SQ - 2, y, 2, SQ);
+      for (let i = 0; i < SQ; i++) { const yy = y + 4 + Math.round(i * .55) + w, yy2 = y + 12 - Math.round(i * .5) - w; bx.fillStyle = g1; bx.fillRect(x + i, yy, 1, 2); bx.fillRect(x + i, yy2, 1, 2); }
+      bx.fillStyle = g2; for (const [dx, dy] of [[1, 1], [6, 0], [13, 2], [0, 8], [14, 9], [3, 14], [10, 14], [7, 7]]) bx.fillRect(x + dx, y + dy, 2, 2);
+      bx.fillStyle = '#d8e8b0'; for (const [dx, dy] of [[4, 2], [11, 6], [5, 11], [14, 13]]) bx.fillRect(x + dx, y + dy, 1, 1);
+      bx.fillStyle = '#e0406a'; bx.fillRect(x + 12, y + 1, 2, 2); bx.fillRect(x + 1, y + 12, 2, 2);
+    }
+    const n = Math.max(1, l.turns - 1), DIG = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111']; // tiny 3x5 counter
+    bx.fillStyle = '#000'; bx.fillRect(x + 11, y - 1, 6, 8); bx.fillStyle = '#fff';
+    const dg = DIG[Math.min(5, n)]; for (let k = 0; k < 15; k++) if (dg[k] === '1') bx.fillRect(x + 12 + (k % 3), y + (k / 3 | 0), 1, 1);
+  }
+  if (G.fog > 0) { // the opponent's side, as the player sees it
+    for (let r = 0; r < 4; r++) for (let f = 0; f < 8; f++) {
+      const x = OFF + f * SQ, y = OFF + r * SQ, a = r < 3 ? .78 : .4;
+      bx.fillStyle = `rgba(150,140,170,${a})`; bx.fillRect(x, y, SQ, SQ);
+    }
+    for (let i = 0; i < 9; i++) { const px = OFF + ((i * 37 + frame * .3) % (SQ * 8 + 20)) - 10, py = OFF + (i * 13) % (SQ * 4) + Math.sin(frame / 30 + i) * 3; bx.fillStyle = 'rgba(220,215,235,.35)'; bx.fillRect(Math.round(px), Math.round(py), 14, 5); bx.fillRect(Math.round(px) + 3, Math.round(py) - 2, 8, 2); }
+  }
+}
 function select(sq) { B.sel = sq; B.targets = sq ? legalFrom(sq) : []; drawBoard(); }
 function myTurn() { return B && !B.over && !B.busy && !B.anim && B.game.turn() === B.pc; }
 function canvasPt(e) { const r = bc.getBoundingClientRect(); return [(e.clientX - r.left) * BS / r.width, (e.clientY - r.top) * BS / r.height]; }
@@ -998,13 +1156,16 @@ async function tryMove(from, to, dropped) {
   const m = B.game.move({ from, to, promotion: promo });
   if (!m) { AU.sfx('illegal'); drawBoard(); return; }
   if (!dropped) { B.anim = { from, to, piece: m.color + (m.promotion || m.piece), t0: performance.now(), dur: 120 }; }
-  afterMoveFx(m, true); drawBoard();
+  afterMoveFx(m, true); gimAfterMyMove(m); drawBoard();
   if (B.puzzle) { puzzleCheck(m); return; }
   if (checkOver()) return;
   engineTurn();
 }
 async function engineTurn() {
   B.busy = true; updCaps();
+  try { await gimmickTurn(); } catch (e) { console.error(e); }
+  if (!B || B.over) return;
+  if (B.game.turn() === B.pc) { B.busy = false; updCaps(); drawBoard(); return; } // decree handed the move back to the player
   const t = B.def, g = B.game, t0 = performance.now();
   const think$ = $('#oppTitle'); const keep = think$.textContent; think$.textContent = 'Thinking...';
   const st = window.eloStrength ? eloStrength(t.elo == null ? 1500 : effElo(t.elo)) : { weak: 0, skill: 20, timeMs: 800 };
@@ -1032,6 +1193,7 @@ async function engineTurn() {
   afterMoveFx(m, false);
   B.busy = false;
   if (checkOver()) return;
+  if (B.gim && B.gim.locks.length && !myMovesUnlocked().length) { B.gim.locks = []; log('The spell breaks: your pieces can move again!', 'g'); }
   updCaps(); drawBoard();
   if (B.joeyAuto > 0) joeyAutoTurn();
 }
@@ -1086,6 +1248,7 @@ async function bestMoveHint(who) {
   B.busy = false;
   if (r && r.best) {
     B.hint = { from: r.best.from, to: r.best.to };
+    if (lockAt(r.best.from)) log(`(That piece is stuck right now. Look for another good move.)`, 'g');
     log(who === 'owl' ? `The owl suggests ${r.san}.` : `Joey stares hard at ${r.best.from}, then at ${r.best.to}. (${r.san})`, 'g');
     setHp(...hpFrom(r.mate != null ? (r.mate > 0 ? 3000 : -3000) : r.score));
   }
@@ -1255,9 +1418,15 @@ async function ending() {
   await say([`Battles won: ${S.wins}. Battles lost: ${S.losses}. Coins: ${S.coins}.`, 'THE END. Thank you for playing Checkmate Quest!', 'You can keep exploring and rematch the riddle stones.']);
 }
 const tscene = $('#tscene'), tx = tscene.getContext('2d');
+const tstars = $('#tstars'), sx = tstars.getContext('2d'), STARS = Array.from({ length: 70 }, () => [Math.random(), Math.random() * .8, Math.random() * 6, Math.random() < .2 ? 2 : 1]);
+function drawStars() {
+  const w = tstars.width = Math.ceil(tstars.clientWidth / 3) || 130, h = tstars.height = Math.ceil(tstars.clientHeight / 3) || 280;
+  for (const [x, y, ph, sz] of STARS) { const a = .35 + .65 * Math.max(0, Math.sin(performance.now() / 700 + ph)); sx.fillStyle = `rgba(220,225,255,${a.toFixed(2)})`; sx.fillRect(Math.round(x * w), Math.round(y * h), sz, sz); }
+}
 function drawTitle() {
   if (mode !== 'title') return;
   tx.imageSmoothingEnabled = false;
+  drawStars();
   for (let y = 0; y < 5; y++) for (let x = 0; x < 10; x++) { tx.fillStyle = (x + y) % 2 ? '#5a3f74' : '#c9b8d8'; tx.fillRect(x * 16, y * 16, 16, 16); }
   const g = tx.createLinearGradient(0, 0, 0, 80); g.addColorStop(0, 'rgba(13,11,28,.85)'); g.addColorStop(.5, 'rgba(13,11,28,.1)'); g.addColorStop(1, 'rgba(13,11,28,.6)');
   tx.fillStyle = g; tx.fillRect(0, 0, 160, 80);
@@ -1284,7 +1453,7 @@ function startGame(st, diff) {
   });
 }
 function showTitle() {
-  mode = 'title'; $('#title').classList.remove('hide'); $('#hud').classList.add('hide'); $('#menuBtn').classList.add('hide');
+  mode = 'title'; setKeys(); $('#title').classList.remove('hide'); $('#hud').classList.add('hide'); $('#menuBtn').classList.add('hide');
   const sv = loadSave(); $('#tCont').disabled = !sv; (sv ? $('#tCont') : $('#tNew')).focus();
   AU.music('title'); drawTitle();
 }
@@ -1315,6 +1484,9 @@ const titleHook = (k) => {
 // read-only peek for automated tests
 window.__cq = { get battle() { return B; }, get state() { return S; }, get mode() { return mode; }, get map() { return S && S.map; },
   get amb() { return amb.length; },
+  _gim() { if (B && B.gim) B.gim.force = true; },
+  _battle(id, fen, pre) { const d = findDef(id); runScript(() => battle(d.trainer, 'battle'));
+    if (fen) setTimeout(() => { B.game = new Chess(fen); B.startPly = fenPly(fen); if (pre) B.game.move(pre); updCaps(); drawBoard(); }, 1800); },
   _end(r) { if (B && !B.over) endBattle(r, 'test'); }, _burst(sq) { burst(sq, PIECE_COLS.b.concat(['#ffd23c', '#ffffff']), 24, { speed: 1.5 }); if (B) B.flash = { sq, n: 10 }; },
   tapTile(tx, ty) { const r = cv.getBoundingClientRect(); tapAt(r.left + (tx * TS + 8 - lastCam[0]) * scale, r.top + (ty * TS + 8 - lastCam[1]) * scale); } };
 // hot reload state

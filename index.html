@@ -53,6 +53,9 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hi
 #title h1{margin:0;font-size:clamp(20px,calc(var(--u)*20),64px);line-height:1.25;color:var(--gold);text-shadow:calc(var(--u)*2) calc(var(--u)*2) 0 #7a3b0c,calc(var(--u)*4) calc(var(--u)*4) 0 #000;font-weight:400}
 #title p{margin:0;font-size:calc(var(--u)*6);color:#c8c3ff;line-height:1.8}
 #tscene{width:min(90%,calc(var(--u)*220));aspect-ratio:2/1;image-rendering:pixelated}
+#tstars{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;z-index:-1}
+#title>*:not(#tstars){position:relative}
+#title{isolation:isolate}
 #title .blink{animation:blink 1s steps(2) infinite;font-size:calc(var(--u)*7)}
 @keyframes blink{50%{opacity:0}}
 #title .tmenu{display:flex;flex-direction:column;gap:calc(var(--u)*4)}
@@ -79,13 +82,17 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hi
 .pl .info{flex:1}
 .hp{display:flex;align-items:center;gap:calc(var(--u)*3);margin-top:calc(var(--u)*4);font-size:calc(var(--u)*5);color:var(--gold)}
 .hp b{flex:1;height:calc(var(--u)*5);background:#2a1d1d;border:calc(var(--u)*1) solid #000;position:relative;display:block;border-radius:2px;overflow:hidden}
-.hp i{position:absolute;left:0;top:0;bottom:0;background:var(--grn);transition:width .6s,background .6s;display:block}
+.hp i{position:absolute;left:0;top:0;bottom:0;background-color:var(--grn);background-image:linear-gradient(rgba(255,255,255,.45),rgba(255,255,255,.08) 45%,rgba(0,0,0,.18));transition:width .6s,background-color .6s;display:block}
+.hp u{position:absolute;left:0;top:0;bottom:0;background:#fff3c4;transition:width .9s .45s;display:block}
+.hp b::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(0,0,0,.35) calc(10% - 1px) 10%);pointer-events:none}
 .caps{display:flex;flex-wrap:wrap;margin-top:calc(var(--u)*3);min-height:calc(var(--u)*10);align-items:center;font-size:calc(var(--u)*5);color:#b9c1ea}
 .caps img{width:calc(var(--u)*10);height:calc(var(--u)*10);image-rendering:pixelated;margin-right:calc(var(--u)*-2)}
 .caps span{margin-left:calc(var(--u)*4)}
 .bt-log{font-size:calc(var(--u)*5.5);line-height:1.9;overflow:hidden;min-height:calc(var(--u)*30);display:flex;flex-direction:column;justify-content:flex-end}
 .bt-log div{color:#dfe3ff}.bt-log div.o{color:#ffb4a8}.bt-log div.g{color:var(--gold)}
 #moves{font-size:calc(var(--u)*5);color:#9aa6e0;white-space:nowrap;overflow:hidden;margin-top:calc(var(--u)*2);line-height:1.6}
+#battle.tall #moves{order:-1;flex:1;white-space:normal;overflow-y:auto;margin:0 0 calc(var(--u)*3);padding-bottom:calc(var(--u)*3);border-bottom:1px solid #3a4796;word-spacing:calc(var(--u)*1)}
+#battle.tall #moves:empty{border:0}
 .bt-cmd{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(var(--u)*4)}
 .bt-cmd .btn.on{background:#7a2a6a}
 .bt-me{position:relative}
@@ -100,7 +107,14 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hi
 #banner span{font-size:calc(var(--u)*6);line-height:1.8;padding:0 10px}
 #think{position:absolute;left:50%;top:calc(var(--u)*-1);transform:translate(-50%,-100%);font-size:calc(var(--u)*5);color:#b9c1ea;white-space:nowrap}
 #keys{flex:none;text-align:center;font-size:8px;color:#7d78b0;padding:7px 8px 8px;line-height:1.6}
-@media (prefers-reduced-motion:reduce){#dlgMore,#title .blink{animation:none}.hp i{transition:none}}
+#battle.enter .bt-opp{animation:inR .5s cubic-bezier(.2,.9,.3,1.2) both}
+#battle.enter .bt-me{animation:inL .5s .08s cubic-bezier(.2,.9,.3,1.2) both}
+#battle.enter .bt-board{animation:inZ .45s .05s ease-out both}
+#battle.enter .bt-log,#battle.enter .bt-cmd{animation:inU .45s .16s ease-out both}
+@keyframes inR{from{transform:translateX(110%)}}@keyframes inL{from{transform:translateX(-110%)}}
+@keyframes inZ{from{transform:scale(.6);opacity:0}}@keyframes inU{from{transform:translateY(40px);opacity:0}}
+#battle{overflow:hidden}
+@media (prefers-reduced-motion:reduce){#battle.enter *{animation:none!important}#dlgMore,#title .blink{animation:none}.hp i{transition:none}}
 </style>
 </head>
 <body>
@@ -112,9 +126,9 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hi
     <div id="hud" class="box hide"><span id="hudElo"></span><span id="hudCrown"></span><span id="hudCoin"></span></div>
 
     <div id="battle" class="hide wide">
-      <div class="bt-opp box pl"><canvas id="oppPort" width="32" height="32"></canvas><div class="info"><div class="nm" id="oppName"></div><div class="tt" id="oppTitle"></div><div class="hp">HP<b><i id="oppHp"></i></b></div><div class="caps" id="oppCaps"></div></div></div>
+      <div class="bt-opp box pl"><canvas id="oppPort" width="32" height="32"></canvas><div class="info"><div class="nm" id="oppName"></div><div class="tt" id="oppTitle"></div><div class="hp">HP<b><u id="oppHpT"></u><i id="oppHp"></i></b></div><div class="caps" id="oppCaps"></div></div></div>
       <div class="bt-board"><canvas id="board" width="136" height="136"></canvas><div id="promo" class="hide"></div><div id="banner" class="hide"></div></div>
-      <div class="bt-me box pl"><canvas id="mePort" width="32" height="32"></canvas><div class="info"><div class="nm" id="meName">Kit</div><div class="tt" id="meTitle">Hero of Pawnbrook</div><div class="hp">HP<b><i id="meHp"></i></b></div><div class="caps" id="meCaps"></div></div><canvas id="joeyPort" class="joey" width="32" height="32" aria-label="Joey"></canvas></div>
+      <div class="bt-me box pl"><canvas id="mePort" width="32" height="32"></canvas><div class="info"><div class="nm" id="meName">Kit</div><div class="tt" id="meTitle">Hero of Pawnbrook</div><div class="hp">HP<b><u id="meHpT"></u><i id="meHp"></i></b></div><div class="caps" id="meCaps"></div></div><canvas id="joeyPort" class="joey" width="32" height="32" aria-label="Joey"></canvas></div>
       <div class="bt-log box"><div id="logLines"></div><div id="moves"></div></div>
       <div class="bt-cmd"><button class="btn" id="cHint">Owl 0</button><button class="btn" id="cUndo">Undo 0</button><button class="btn" id="cJoey">Joey</button><button class="btn" id="cRes">Resign</button></div>
     </div>
@@ -124,6 +138,7 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hi
     <div id="fade"></div>
 
     <div id="title">
+      <canvas id="tstars" aria-hidden="true"></canvas>
       <h1>Checkmate<br>Quest</h1>
       <canvas id="tscene" width="160" height="80"></canvas>
       <p>Every duel in Rankfall is a game of chess.</p>
