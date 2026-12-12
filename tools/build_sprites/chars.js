@@ -1213,4 +1213,7 @@ for (const [name, def] of Object.entries(RIVALS)) {
     right: [mirror(rivalFrame(def, 'left', 0)), mirror(rivalFrame(def, 'left', 1))],
   };
 }
+// ---------------- 16-bit pass: top-left light + selective outlines on every frame ----------------
+const { enhance: _enhance } = require('./lib');
+for (const c of Object.values(chars)) for (const d of ['down', 'up', 'left', 'right']) c[d] = c[d].map(f => _enhance(f));
 module.exports = chars;

@@ -1,44 +1,117 @@
 // Shared raster helpers for the sprite builder.
 'use strict';
 
+// 16-bit palette: 3-6 tone ramps per material, hue-shifted (cool, saturated shadows; warm highlights).
 const PALETTE = {
-  k: '#10101e', // outline (near-black navy)
-  K: '#2c2a44', // charcoal / indigo dark
-  G: '#55566e', // dark grey
-  g: '#8b8ca2', // grey
-  l: '#c6c7d4', // light grey
+  // neutrals / stone
+  k: '#120e1c', // outline (near-black violet)
+  0: '#26223a', // stone deepest
+  K: '#2c2a44', // charcoal / black fur
+  J: '#46446a', // cat fur mid-tone (Joey)
+  G: '#585a78', // dark grey
+  g: '#8e90aa', // grey
+  l: '#c9cad8', // light grey
   w: '#ffffff', // white
+  // ivory / sand
+  X: '#4a3228', // ivory outline (warm dark brown)
+  Y: '#b0946a', // warm tan
+  y: '#e2cd98', // sand
   i: '#f4ead0', // ivory
-  y: '#e2cd98', // sand / ivory shade
-  Y: '#b0946a', // warm grey-tan
-  S: '#f8cca4', // skin
-  s: '#d9946a', // skin shade
+  I: '#fffaee', // ivory highlight
+  // skin
+  '%': '#5a2830', // skin outline
+  h: '#a85c4c', // skin deep shade
+  s: '#d98e6a', // skin shade
+  S: '#f6c6a0', // skin
+  a: '#ffe4cc', // skin highlight
+  // wood / brown
+  z: '#2c1614', // wood outline
+  B: '#5a301e', // dark brown
   n: '#7a4128', // deep brown
   b: '#a8683a', // brown
-  B: '#64381f', // dark brown
-  o: '#d9a464', // light wood / dirt
-  r: '#e23c3c', // red
+  o: '#d6a060', // light wood / dirt
+  q: '#f0c888', // wood highlight
+  // reds / pinks
+  D: '#4c0e26', // red outline
   R: '#9a1e30', // dark red
+  r: '#e23c3c', // red
+  A: '#ff7e5e', // red highlight
+  m: '#b8506e', // pink shade
   p: '#f49ab0', // pink
+  '(': '#ffd4de', // pink highlight
+  // orange / gold
+  '+': '#6a2a12', // orange outline
+  '-': '#c45a1c', // orange shade
   O: '#f5902a', // orange
-  f: '#ffe066', // gold light / yellow
+  '/': '#ffc062', // orange highlight
+  N: '#6e4410', // gold outline / deep
   F: '#d39a1c', // gold
-  L: '#a8e060', // light green
-  e: '#5cb43e', // green
-  E: '#2f7a36', // dark green
+  f: '#ffe066', // gold light / yellow
+  W: '#fff8c8', // gold shine
+  // foliage greens
+  Q: '#0e2a2a', // foliage outline (deep teal)
   d: '#18452e', // very dark green
-  c: '#a4e8f8', // ice / light cyan
-  C: '#4a9ee2', // blue
-  u: '#2a5ab4', // deep blue
+  E: '#2f7a36', // dark green
+  e: '#5cb43e', // green
+  L: '#a8e060', // light green
+  M: '#e0f492', // leaf highlight
+  // grass only (objects drawn on grass must never use these)
+  5: '#1f5a3a',
+  1: '#34823c',
+  2: '#4fa043',
+  3: '#72bd4e',
+  4: '#a6db6a',
+  // blues / water / ice
+  6: '#0f1846', // blue outline
   U: '#1c2a6c', // navy
-  v: '#be8ae6', // light purple
-  V: '#7040a8', // purple
+  7: '#20468f', // deep water
+  u: '#2a5ab4', // deep blue
+  C: '#4a9ee2', // blue
+  8: '#7ccaf2', // light blue
+  c: '#b2ecfa', // ice / light cyan
+  9: '#dce8f8', // snow light shadow
+  '#': '#a8bce2', // snow shadow
+  // purples
+  '@': '#1a0c2c', // purple outline
   x: '#3a2454', // dark purple
-  J: '#46446a', // cat fur mid-tone (Joey's charcoal/indigo rim)
-  T: '#2fb4a8', // teal (Joey's winter scarf)
+  P: '#56308a', // purple shade
+  V: '#7040a8', // purple
+  v: '#be8ae6', // light purple
+  Z: '#ecd4fa', // lilac highlight
+  // teal
+  '=': '#0c3a3e', // teal outline
   t: '#1d7a76', // dark teal
-  j: '#8fae3a', // muted olive/chartreuse cat eye (Joey)
+  T: '#2fb4a8', // teal
+  '<': '#9ae8dc', // teal highlight
+  // Joey's eyes
+  j: '#8fae3a', // muted olive/chartreuse cat eye
+  '>': '#5f7a28', // olive eye shade
+  // ebony (black chess pieces): deep navy with cool highlights
+  ';': '#1c1c32',
+  '|': '#2e3256',
+  '[': '#45528a',
+  ']': '#7e96d0',
 };
+
+// Ramps, dark -> light. Index 0 is the selective-outline colour for that material.
+const RAMPS = [
+  ['k', 'K', 'J', 'G'], // black fur / dark cloth (listed first: G tops out here)
+  ['k', '0', 'G', 'g', 'l', 'w'], // stone / steel / white
+  ['X', 'Y', 'y', 'i', 'I'], // ivory / sand
+  ['%', 'h', 's', 'S', 'a'], // skin
+  ['z', 'B', 'n', 'b', 'o', 'q'], // wood / leather
+  ['D', 'R', 'r', 'A'], // red
+  ['D', 'm', 'p', '('], // pink
+  ['+', '-', 'O', '/'], // orange
+  ['N', 'F', 'f', 'W'], // gold
+  ['Q', 'd', 'E', 'e', 'L', 'M'], // foliage
+  ['Q', '5', '1', '2', '3', '4'], // grass
+  ['6', 'U', '7', 'u', 'C', '8', 'c'], // blue
+  ['@', 'x', 'P', 'V', 'v', 'Z'], // purple
+  ['=', 't', 'T', '<'], // teal
+  ['k', '>', 'j'], // olive eye
+  ['k', ';', '|', '[', ']'], // ebony
+];
 
 function grid(w, h, fill = '.') {
   return Array.from({ length: h }, () => Array(w).fill(fill));
@@ -157,4 +230,61 @@ function rng(seed) {
   };
 }
 
-module.exports = { PALETTE, grid, clone, fromRows, toRows, check, put, putw, get, stamp, mirror, rect, ell, poly, line, outline, recolor, rng };
+// ---------- 16-bit enhancer ----------
+// Adds light from the top-left and selective outlines to a sprite layer with a transparent background:
+//  * fill pixels on a top/left edge (next to transparent or outline) step one tone lighter,
+//    fill pixels on a bottom/right edge step one tone darker;
+//  * exterior outline pixels ('k' touching transparency) take the dark outline colour of the
+//    material they enclose, and a lighter one where they face the light.
+// Interior 'k' pixels (eyes, mouths, seams) are kept. Pixels never move, so silhouettes stay identical.
+function rampIndex(ramps) {
+  const idx = {};
+  for (const r of ramps) r.forEach((k, i) => { if (i > 0 && !(k in idx)) idx[k] = [r, i]; });
+  return idx;
+}
+const RIDX = rampIndex(RAMPS);
+function enhance(src, opts = {}) {
+  const g = Array.isArray(src[0]) ? src.map(r => r.slice()) : src.map(r => r.split(''));
+  const h = g.length, w = g[0].length;
+  const ridx = opts.ramps ? rampIndex(opts.ramps.concat(RAMPS)) : RIDX;
+  const keep = new Set(opts.keep || []);
+  const at = (x, y) => (y >= 0 && y < h && x >= 0 && x < w ? g[y][x] : '.');
+  const edge = (v) => v === '.' || v === 'k';
+  const out = g.map(r => r.slice());
+  const shade = opts.shade !== false, lite = opts.light !== false;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const v = g[y][x];
+    if (v === '.' || v === 'k' || keep.has(v) || !ridx[v]) continue;
+    const [r, i] = ridx[v];
+    const lit = edge(at(x, y - 1)) || edge(at(x - 1, y));
+    const dark = edge(at(x, y + 1)) || edge(at(x + 1, y));
+    if (lit && !dark && lite && i + 1 < r.length) out[y][x] = r[i + 1];
+    else if (dark && !lit && shade && i > 1) out[y][x] = r[i - 1];
+    else if (opts.bands && !lit && !dark && shade && i > 1 && (edge(at(x + 2, y)) || edge(at(x, y + 2)) || edge(at(x + 1, y + 1)))) out[y][x] = r[i - 1];
+  }
+  if (opts.selout !== false) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (g[y][x] !== 'k') continue;
+      const N4 = [[0, -1], [-1, 0], [0, 1], [1, 0]];
+      if (!N4.some(([dx, dy]) => at(x + dx, y + dy) === '.')) continue; // interior line: keep
+      const cnt = {};
+      let best = null;
+      for (const [dx, dy] of N4) {
+        const v = at(x + dx, y + dy);
+        if (v === '.' || v === 'k' || !ridx[v]) continue;
+        cnt[v] = (cnt[v] || 0) + 1;
+        if (!best || cnt[v] > cnt[best]) best = v;
+      }
+      if (!best) continue;
+      const [r, i] = ridx[best];
+      const litSide = at(x, y - 1) === '.' || at(x - 1, y) === '.';
+      const fromDarkSide = at(x, y + 1) === '.' || at(x + 1, y) === '.';
+      let c = r[0];
+      if (litSide && !fromDarkSide && i >= 3) c = r[i - 2];
+      if (r[0] !== 'k' || c !== r[0]) out[y][x] = c;
+    }
+  }
+  return Array.isArray(src[0]) ? out : out.map(r => r.join(''));
+}
+
+module.exports = { RAMPS, enhance, PALETTE, grid, clone, fromRows, toRows, check, put, putw, get, stamp, mirror, rect, ell, poly, line, outline, recolor, rng };
