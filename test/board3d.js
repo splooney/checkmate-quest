@@ -14,7 +14,7 @@ const O = process.argv[2] || '/tmp/claude-0/s/306603855725/scratchpad/';
     p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
     await p.route(/fonts\./, (r) => r.abort());
     const start = async (map, board) => { await p.goto('about:blank'); await p.goto('http://localhost:8774/');
-      await p.evaluate(([map, board]) => { localStorage.setItem('cq-save', JSON.stringify({ map, x: 5, y: 5, dir: 'down', joey: 1, diff: 'expert', flags: { 'gift:mom': 1 } })); if (board) localStorage.setItem('cq-board', board); else localStorage.removeItem('cq-board'); }, [map, board]);
+      await p.evaluate(([map, board]) => { localStorage.setItem('cq-save', JSON.stringify({ map, x: 5, y: 5, dir: 'down', joey: 1, diff: 'expert', flags: { 'gift:mom': 1 } })); localStorage.setItem('cq-board', board || '3d'); }, [map, board]);
       await p.reload(); await p.waitForTimeout(400); await p.click('#tCont'); await p.waitForTimeout(600); };
     const tap = async (sq) => { const [x, y] = await p.evaluate((s) => window.__cq.sq3d(s), sq); await p.mouse.click(x, y); await p.waitForTimeout(150); };
     const waitMyTurn = async () => { for (let i = 0; i < 80; i++) { const ok = await p.evaluate(() => { const B = window.__cq.battle; return B && !B.busy && !B.anim && B.game.turn() === B.pc; }); if (ok) return; await p.waitForTimeout(150); } };

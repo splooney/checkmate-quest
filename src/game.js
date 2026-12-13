@@ -592,7 +592,7 @@ async function openMenu() {
       { label: AU.muted ? 'Sound: off' : 'Sound: on', note: 'All music and sound effects.' },
       { label: AU.musicMuted ? 'Music: off' : 'Music: on', note: 'Music only. Sound effects stay on.', disabled: !AU.setMusicMuted },
       { label: `Difficulty: ${diffOf().name}`, note: diffOf().note },
-      { label: `Battle board: ${want3D() ? '3D' : '2D'}`, note: want3D() ? 'Low-poly 3D chessboard with a swooping camera.' : 'Flat 16-bit pixel chessboard.' },
+      { label: `Battle board: ${want3D() ? '3D' : '2D'}`, note: want3D() ? 'Low-poly 3D chessboard with a swooping camera.' : 'Flat board with smooth pieces.' },
       { label: 'Save', note: 'Saves in this browser.' },
       { label: 'Close' }
     ], { top: true });
@@ -786,6 +786,8 @@ function layoutBattle() {
   }
   const k = Math.floor(bs / BS); bs = Math.max(160, k >= 2 && k * BS > bs * 0.85 ? k * BS : Math.floor(bs));
   bEl.style.setProperty('--bs', bs + 'px');
+  const px = Math.min(1600, Math.round(bs * Math.min(3, window.devicePixelRatio || 1)));
+  if (bc.width !== px) { bc.width = bc.height = px; if (B) drawBoard(); }
 }
 function drawPort(canvas, name) { const x = canvas.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, 32, 32); x.drawImage(portImg(name), 0, 0);
   const ov = name === 'joey' && costumeImg('portrait'); if (ov) x.drawImage(ov, 0, 0); }
@@ -800,60 +802,77 @@ function xySq(px, py) {
   if (f < 0 || f > 7 || r < 0 || r > 7) return null;
   if (B.flip) { f = 7 - f; r = 7 - r; } return sqName(f, r);
 }
+// smooth board: drawn in 136-unit board space, scaled up to the canvas's real pixels
+const PCW = (k) => window.PIECES && PIECES.img(k);
+function drawPiece(k, x, y, size = SQ, shadow = true) {
+  const im = PCW(k); if (!im || !im.complete) { bx.drawImage(pieceImg(k), x, y); return; }
+  const K = bc.width / BS, o = (SQ - size) / 2;
+  if (shadow) { bx.shadowColor = 'rgba(0,0,0,.35)'; bx.shadowBlur = .9 * K; bx.shadowOffsetY = .45 * K; }
+  bx.drawImage(im, x + o - .3, y + o - .5, size + .6, size + .6);
+  bx.shadowColor = 'transparent'; bx.shadowBlur = 0; bx.shadowOffsetY = 0;
+}
 function drawBoard() {
   if (!B) return;
-  const [L, D, F] = B.theme, g = B.game;
-  bx.imageSmoothingEnabled = false;
+  const [L, D, F] = B.theme, g = B.game, K = bc.width / BS;
+  bx.setTransform(K, 0, 0, K, 0, 0);
+  bx.imageSmoothingEnabled = true; bx.imageSmoothingQuality = 'high';
   bx.fillStyle = F; bx.fillRect(0, 0, BS, BS);
-  bx.fillStyle = '#000'; bx.fillRect(OFF - 1, OFF - 1, SQ * 8 + 2, SQ * 8 + 2);
+  bx.fillStyle = 'rgba(0,0,0,.35)'; bx.fillRect(OFF - .6, OFF - .6, SQ * 8 + 1.2, SQ * 8 + 1.2);
   for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
     const [x, y] = sqXY(sqName(f, r));
     bx.fillStyle = (f + r) % 2 ? L : D; bx.fillRect(x, y, SQ, SQ);
-    bx.fillStyle = 'rgba(255,255,255,.13)'; bx.fillRect(x, y, SQ, 1); bx.fillRect(x, y, 1, SQ);
-    bx.fillStyle = 'rgba(0,0,0,.13)'; bx.fillRect(x, y + SQ - 1, SQ, 1); bx.fillRect(x + SQ - 1, y, 1, SQ);
   }
   const hl = (sq, col) => { const [x, y] = sqXY(sq); bx.fillStyle = col; bx.fillRect(x, y, SQ, SQ); };
-  if (B.last) { hl(B.last.from, 'rgba(255,220,60,.42)'); hl(B.last.to, 'rgba(255,220,60,.55)'); }
-  if (B.sel) hl(B.sel, 'rgba(90,200,255,.55)');
-  if (g.inCheck()) { const k = g.kingSquare(g.turn()); const [x, y] = sqXY(k); bx.fillStyle = 'rgba(232,40,40,.75)'; bx.fillRect(x + 1, y + 1, SQ - 2, SQ - 2); }
-  if (B.hint && (frame >> 4) & 1) for (const s of [B.hint.from, B.hint.to]) { const [x, y] = sqXY(s); bx.strokeStyle = '#3cf0ff'; bx.lineWidth = 2; bx.strokeRect(x + 1, y + 1, SQ - 2, SQ - 2); }
+  if (B.last) { hl(B.last.from, 'rgba(255,235,60,.45)'); hl(B.last.to, 'rgba(255,235,60,.55)'); }
+  if (B.sel) hl(B.sel, 'rgba(255,235,60,.6)');
+  // coordinates inside the edge squares, in the opposite square colour
+  bx.font = 'bold 3.3px system-ui, sans-serif';
+  for (let i = 0; i < 8; i++) {
+    const fileSq = sqName(B.flip ? 7 - i : i, B.flip ? 7 : 0), rankSq = sqName(B.flip ? 7 : 0, B.flip ? 7 - i : i);
+    let [x, y] = sqXY(fileSq); bx.fillStyle = (fileSq.charCodeAt(0) - 97 + +fileSq[1] - 1) % 2 ? D : L;
+    bx.textAlign = 'right'; bx.textBaseline = 'bottom'; bx.fillText(fileSq[0], x + SQ - .7, y + SQ - .4);
+    [x, y] = sqXY(rankSq); bx.fillStyle = (rankSq.charCodeAt(0) - 97 + +rankSq[1] - 1) % 2 ? D : L;
+    bx.textAlign = 'left'; bx.textBaseline = 'top'; bx.fillText(rankSq[1], x + .7, y + .6);
+  }
+  if (g.inCheck()) { const k = g.kingSquare(g.turn()), [x, y] = sqXY(k), gr = bx.createRadialGradient(x + 8, y + 8, 1, x + 8, y + 8, 11);
+    gr.addColorStop(0, 'rgba(255,0,0,.95)'); gr.addColorStop(.55, 'rgba(231,0,0,.55)'); gr.addColorStop(1, 'rgba(169,0,0,0)'); bx.fillStyle = gr; bx.fillRect(x, y, SQ, SQ); }
+  if (B.hint && (frame >> 4) & 1) for (const s of [B.hint.from, B.hint.to]) { const [x, y] = sqXY(s); bx.strokeStyle = '#3cf0ff'; bx.lineWidth = 1.2; bx.strokeRect(x + .6, y + .6, SQ - 1.2, SQ - 1.2); }
+  if (B.drag && B.drag.moved) { const hs = xySq(B.drag.x, B.drag.y); if (hs) { const [x, y] = sqXY(hs); bx.strokeStyle = 'rgba(255,255,255,.75)'; bx.lineWidth = 1; bx.strokeRect(x + .5, y + .5, SQ - 1, SQ - 1); } }
   const board = g.board();
   for (let i = 0; i < 64; i++) {
     const p = board[i]; if (!p) continue;
     const sq = sqName(i % 8, 7 - (i >> 3));
     if (B.drag && B.drag.from === sq && B.drag.moved) continue;
     if (B.anim && B.anim.to === sq) continue;
-    const [x, y] = sqXY(sq); bx.globalAlpha = .3; bx.drawImage(pieceShadow(p.color + p.type), x + 1, y + 1); bx.globalAlpha = 1; bx.drawImage(pieceImg(p.color + p.type), x, y);
+    const [x, y] = sqXY(sq); drawPiece(p.color + p.type, x, y);
   }
   if (B.flash) { const [x, y] = sqXY(B.flash.sq); bx.fillStyle = `rgba(255,255,255,${(B.flash.n / 10 * .7).toFixed(2)})`; bx.fillRect(x, y, SQ, SQ); if (--B.flash.n <= 0) B.flash = null; }
   drawGimmicks();
   for (const m of B.targets) {
     const [x, y] = sqXY(m.to);
-    bx.fillStyle = 'rgba(20,30,60,.55)';
-    if (m.flags.capture) { bx.fillRect(x, y, 4, 2); bx.fillRect(x, y, 2, 4); bx.fillRect(x + 12, y, 4, 2); bx.fillRect(x + 14, y, 2, 4); bx.fillRect(x, y + 14, 4, 2); bx.fillRect(x, y + 12, 2, 4); bx.fillRect(x + 12, y + 14, 4, 2); bx.fillRect(x + 14, y + 12, 2, 4); }
-    else bx.fillRect(x + 6, y + 6, 4, 4);
+    bx.fillStyle = bx.strokeStyle = 'rgba(0,0,0,.16)'; bx.beginPath();
+    if (m.flags.capture) { bx.lineWidth = 1.5; bx.arc(x + 8, y + 8, 7.1, 0, 7); bx.stroke(); }
+    else { bx.arc(x + 8, y + 8, 2.7, 0, 7); bx.fill(); }
   }
   if (B.trick) {
     const pulse = (frame >> 3) & 1 ? '#ff5fd2' : '#ffd1f4';
     const sqs = B.trick.stage === 'pick' ? [...new Set(B.trick.cands.map((c) => c.from))] : B.trick.cands.map((c) => c.sq);
-    for (const q of sqs) { const [x, y] = sqXY(q); bx.strokeStyle = pulse; bx.lineWidth = 2; bx.strokeRect(x + 1, y + 1, SQ - 2, SQ - 2); }
+    for (const q of sqs) { const [x, y] = sqXY(q); bx.strokeStyle = pulse; bx.lineWidth = 1.3; bx.strokeRect(x + .7, y + .7, SQ - 1.4, SQ - 1.4); }
     if (B.trick.from) { const [x, y] = sqXY(B.trick.from); bx.fillStyle = 'rgba(255,95,210,.35)'; bx.fillRect(x, y, SQ, SQ); }
-    if (B.trick.ghost) for (const c of B.trick.cands) { const [x, y] = sqXY(c.sq); bx.globalAlpha = .45; bx.drawImage(pieceImg(B.trick.ghost), x, y); bx.globalAlpha = 1; }
+    if (B.trick.ghost) for (const c of B.trick.cands) { const [x, y] = sqXY(c.sq); bx.globalAlpha = .45; drawPiece(B.trick.ghost, x, y, SQ, false); bx.globalAlpha = 1; }
   }
-  if (B.anim) {
-    const a = B.anim, t = Math.min(1, (performance.now() - a.t0) / a.dur), e = t * (2 - t);
+  if (B.anim) { // pieces slide smoothly
+    const a = B.anim, t = Math.min(1, (performance.now() - a.t0) / a.dur), e = 1 - Math.pow(1 - t, 3);
     const [x0, y0] = sqXY(a.from), [x1, y1] = sqXY(a.to);
-    const ax = Math.round(x0 + (x1 - x0) * e), ay = Math.round(y0 + (y1 - y0) * e), lift = Math.round(Math.sin(Math.PI * t) * Math.min(5, 1.5 + Math.hypot(x1 - x0, y1 - y0) / 16));
-    bx.globalAlpha = .3; bx.drawImage(pieceShadow(a.piece), ax + 1, ay + 1); bx.globalAlpha = 1;
-    bx.drawImage(pieceImg(a.piece), ax, ay - lift);
+    drawPiece(a.piece, x0 + (x1 - x0) * e, y0 + (y1 - y0) * e);
     if (t >= 1) { B.anim = null; const land = a.land; a.done && a.done(); if (land) land(); }
   }
   if (B.parts && B.parts.length) {
     B.parts = B.parts.filter((q) => --q.life > 0);
-    for (const q of B.parts) { q.x += q.vx; q.y += q.vy; q.vy += q.g; bx.globalAlpha = Math.min(1, q.life / 10); bx.fillStyle = q.c; bx.fillRect(Math.round(q.x), Math.round(q.y), q.s, q.s); }
+    for (const q of B.parts) { q.x += q.vx; q.y += q.vy; q.vy += q.g; bx.globalAlpha = Math.min(1, q.life / 10); bx.fillStyle = q.c; bx.fillRect(q.x, q.y, q.s * .8, q.s * .8); }
     bx.globalAlpha = 1;
   }
-  if (B.drag && B.drag.moved) bx.drawImage(pieceImg(B.drag.piece), Math.round(B.drag.x - 8), Math.round(B.drag.y - 10));
+  if (B.drag && B.drag.moved) drawPiece(B.drag.piece, B.drag.x - 8, B.drag.y - 9, 18.5);
 }
 function battleAnim() { if (B && (B.anim || B.hint || B.drag || B.trick || B.flash || (B.parts && B.parts.length) || (B.gim && (B.gim.fog > 0 || B.gim.locks.length)))) drawBoard(); }
 // little pixel bursts on the board
@@ -890,7 +909,7 @@ function capsHTML(color) {
   const start = { p: 8, n: 2, b: 2, r: 2, q: 1 }, cnt = { p: 0, n: 0, b: 0, r: 0, q: 0 };
   for (const p of B.game.board()) if (p && p.color === color && cnt[p.type] !== undefined) cnt[p.type]++;
   let h = '', mat = 0;
-  for (const t of ['q', 'r', 'b', 'n', 'p']) { const k = Math.max(0, start[t] - cnt[t]); mat += k * VAL[t]; for (let i = 0; i < k; i++) h += `<img alt="" src="${imgURL(pieceImg(color + t), 'pc' + color + t)}">`; }
+  for (const t of ['q', 'r', 'b', 'n', 'p']) { const k = Math.max(0, start[t] - cnt[t]); mat += k * VAL[t]; for (let i = 0; i < k; i++) h += `<img alt="" src="${window.PIECES ? PIECES.url(color + t) : imgURL(pieceImg(color + t), 'pc' + color + t)}">`; }
   return [h, mat];
 }
 function updCaps() {
@@ -917,7 +936,7 @@ function moveText() {
 }
 
 // ---------- 3D board (src/board3d.js + three.js, loaded on demand) ----------
-const want3D = () => localStorage.getItem('cq-board') !== '2d';
+const want3D = () => localStorage.getItem('cq-board') === '3d';
 let three = null;
 function load3D() {
   if (!want3D()) return Promise.resolve(false);
@@ -1167,7 +1186,7 @@ function choosePromo(color) {
     const el = $('#promo'); el.innerHTML = '';
     for (const t of ['q', 'r', 'b', 'n']) {
       const b = document.createElement('button'); b.setAttribute('aria-label', { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }[t]);
-      b.innerHTML = `<img alt="" src="${imgURL(pieceImg(color + t), 'pc' + color + t)}">`;
+      b.innerHTML = `<img alt="" src="${window.PIECES ? PIECES.url(color + t) : imgURL(pieceImg(color + t), 'pc' + color + t)}">`;
       b.onclick = () => { el.classList.add('hide'); res(t); }; el.appendChild(b);
     }
     el.classList.remove('hide');
