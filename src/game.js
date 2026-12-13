@@ -592,6 +592,7 @@ async function openMenu() {
       { label: AU.muted ? 'Sound: off' : 'Sound: on', note: 'All music and sound effects.' },
       { label: AU.musicMuted ? 'Music: off' : 'Music: on', note: 'Music only. Sound effects stay on.', disabled: !AU.setMusicMuted },
       { label: `Difficulty: ${diffOf().name}`, note: diffOf().note },
+      { label: `Battle board: ${want3D() ? '3D' : '2D'}`, note: want3D() ? 'Low-poly 3D chessboard with a swooping camera.' : 'Flat 16-bit pixel chessboard.' },
       { label: 'Save', note: 'Saves in this browser.' },
       { label: 'Close' }
     ], { top: true });
@@ -605,7 +606,8 @@ async function openMenu() {
     else if (r === 3) { AU.setMuted(!AU.muted); continue; }
     else if (r === 4) { AU.setMusicMuted && AU.setMusicMuted(!AU.musicMuted); continue; }
     else if (r === 5) { const k = await chooseDifficulty(); if (k && k !== S.diff) { S.diff = k; save(); await say(`Difficulty set to ${diffOf().name}.`); } }
-    else if (r === 6) { S.x = P.x; S.y = P.y; S.dir = P.dir; save(); AU.sfx('save'); await say('Game saved.'); }
+    else if (r === 6) { setBoard3D(!want3D()); continue; }
+    else if (r === 7) { S.x = P.x; S.y = P.y; S.dir = P.dir; save(); AU.sfx('save'); await say('Game saved.'); }
     else break;
   }
   mode = 'walk';
@@ -857,6 +859,7 @@ function battleAnim() { if (B && (B.anim || B.hint || B.drag || B.trick || B.fla
 // little pixel bursts on the board
 function burst(sq, colors, n, o = {}) {
   if (!B) return; B.parts = B.parts || [];
+  if (on3D()) Board3D.burst(sq, colors, n, o);
   const [x, y] = sqXY(sq);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, v = (o.speed || 1.2) * (.5 + Math.random());
@@ -865,10 +868,11 @@ function burst(sq, colors, n, o = {}) {
 }
 function confetti() {
   if (!B) return; B.parts = B.parts || [];
+  if (on3D()) Board3D.confetti();
   const cols = ['#ffd23c', '#ff5f7a', '#5fd3ff', '#7dff6a', '#ffffff', '#c58cff'];
   for (let i = 0; i < 70; i++) B.parts.push({ x: rnd(OFF, OFF + SQ * 8), y: rnd(-30, 0), vx: rnd(-.3, .3), vy: rnd(.6, 1.4), g: .01, life: rnd(110, 170), c: cols[i % cols.length], s: 2 });
 }
-function shakeBoard() { bc.classList.remove('shake'); void bc.offsetWidth; bc.classList.add('shake'); }
+function shakeBoard() { if (on3D()) Board3D.shake(); bc.classList.remove('shake'); void bc.offsetWidth; bc.classList.add('shake'); }
 const PIECE_COLS = { w: ['#f4ead0', '#ffffff', '#e2cd98'], b: ['#2c2a44', '#55566e', '#10101e'] };
 
 function materialCp() { // material balance from the player's side, in centipawns
@@ -912,6 +916,25 @@ function moveText() {
   return ((B.prevMoves ? B.prevMoves + ' ' : '') + s).trim();
 }
 
+// ---------- 3D board (src/board3d.js + three.js, loaded on demand) ----------
+const want3D = () => localStorage.getItem('cq-board') !== '2d';
+let three = null;
+function load3D() {
+  if (!want3D()) return Promise.resolve(false);
+  if (!three) three = new Promise((res) => {
+    const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+    (window.THREE ? Promise.resolve() : add('src/vendor/three.min.js')).then(() => window.Board3D ? null : add('src/board3d.js')).then(() => res(!!(window.Board3D && Board3D.supported())), () => res(false));
+  });
+  return three;
+}
+const on3D = () => !!(window.Board3D && Board3D.active);
+function start3D() {
+  const ok = want3D() && window.Board3D && Board3D.start(B, B.puzzle ? 'riddle' : map.theme);
+  bc.classList.toggle('ghost', !!ok);
+}
+function stop3D() { if (window.Board3D) Board3D.stop(); bc.classList.remove('ghost'); }
+function setBoard3D(on) { localStorage.setItem('cq-board', on ? '3d' : '2d'); if (on) load3D(); }
+
 function battle(def, music) {
   return new Promise(async (resolve) => {
     mode = 'battle';
@@ -935,6 +958,7 @@ function battle(def, music) {
     bEl.classList.remove('hide', 'enter'); void bEl.offsetWidth; bEl.classList.add('enter'); setTimeout(() => bEl.classList.remove('enter'), 900); setKeys(); $('#hud').classList.add('hide'); $('#menuBtn').classList.add('hide');
     layoutBattle(); requestAnimationFrame(layoutBattle);
     setHp(100, 100); updCaps(); drawBoard();
+    if (await load3D()) start3D();
     if (pz) log(`${pc === 'w' ? 'White' : 'Black'} to move. ${pz.theme}.`, 'g');
     else if (def.joey) log(`${def.name} challenges Joey! Kit cheers from the side. You move for Joey.`, 'g');
     else log(`${def.name} wants to play! ${pc === 'w' ? 'You have white.' : `${def.name} has white.`}`, 'g');
@@ -957,7 +981,7 @@ async function endBattle(result, reason) {
   });
   killWorker();
   await fade(true);
-  bEl.classList.add('hide'); mode = 'script'; setKeys(); updHud(); render();
+  stop3D(); bEl.classList.add('hide'); mode = 'script'; setKeys(); updHud(); render();
   const res = B.resolve; B = null;
   await fade(false);
   res(result);
@@ -1111,7 +1135,7 @@ function drawGimmicks() {
 }
 function select(sq) { B.sel = sq; B.targets = sq ? legalFrom(sq) : []; drawBoard(); }
 function myTurn() { return B && !B.over && !B.busy && !B.anim && B.game.turn() === B.pc; }
-function canvasPt(e) { const r = bc.getBoundingClientRect(); return [(e.clientX - r.left) * BS / r.width, (e.clientY - r.top) * BS / r.height]; }
+function canvasPt(e) { if (on3D()) return Board3D.canvasPt(e); const r = bc.getBoundingClientRect(); return [(e.clientX - r.left) * BS / r.width, (e.clientY - r.top) * BS / r.height]; }
 bc.addEventListener('pointerdown', (e) => {
   if (B && B.trick) { e.preventDefault(); const [x, y] = canvasPt(e), sq = xySq(x, y); trickTap(sq); return; }
   if (!myTurn()) return;
@@ -1443,7 +1467,7 @@ function startGame(st, diff) {
   S = Object.assign(fresh(), st || {}); if (diff) S.diff = diff; if (!st) S.joey = 1; S.items = Object.assign({ owl: 0, scroll: 0, fish: 0, yarn: 0, life: 0 }, S.items); S.flags = S.flags || {};
   S.costumes = S.costumes || []; S.trophies = S.trophies || {}; S.best = S.best || { elo: S.elo, joeyElo: S.joeyElo };
   for (const id of ['ginger', 'sardine', 'snowpaw', 'mittens']) { const d = findDef(id), c = d && d.trainer.costume; if (c && S.flags['t:' + id] && !S.costumes.includes(c)) S.costumes.push(c); }
-  $('#title').classList.add('hide'); mode = 'walk';
+  $('#title').classList.add('hide'); mode = 'walk'; load3D();
   loadMap(S.map, S.x, S.y, S.dir); render(); screen.focus();
   if (!st) runScript(async () => { await waitF(20); await say(['Kit! Kit, wake up! Come and talk to me.'], 'Mom'); });
   else if (!S.joey) runScript(async () => {
@@ -1484,7 +1508,7 @@ const titleHook = (k) => {
 };
 
 // read-only peek for automated tests
-window.__cq = { get battle() { return B; }, get state() { return S; }, get mode() { return mode; }, get map() { return S && S.map; },
+window.__cq = { get battle() { return B; }, get on3D() { return on3D(); }, sq3d: (sq) => on3D() ? Board3D.sqClient(sq) : null, get state() { return S; }, get mode() { return mode; }, get map() { return S && S.map; },
   get amb() { return amb.length; },
   _gim() { if (B && B.gim) B.gim.force = true; },
   _battle(id, fen, pre) { const d = findDef(id); runScript(() => battle(d.trainer, 'battle'));

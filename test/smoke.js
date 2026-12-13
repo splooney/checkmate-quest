@@ -7,7 +7,7 @@ const srv = http.createServer((q, r) => { let f = path.join(root, decodeURICompo
   await new Promise((r) => srv.listen(8765, r));
   const b = await chromium.launch(); const errs = [];
   const vp = process.argv[2] === 'phone' ? { width: 390, height: 780 } : { width: 1200, height: 800 };
-  const p = await b.newPage({ viewport: vp, deviceScaleFactor: 1 });
+  const p = await b.newPage({ viewport: vp, deviceScaleFactor: 1 }); await p.addInitScript(() => { try { localStorage.setItem('cq-board', '2d'); } catch (e) {} }); // these tests tap the flat board
   p.on('pageerror', (e) => errs.push('pageerror ' + e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push('console ' + m.text()); });
   await p.route(/fonts\.(googleapis|gstatic)/, (r) => r.abort());
   await p.goto('http://localhost:8765/');

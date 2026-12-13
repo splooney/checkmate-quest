@@ -7,7 +7,7 @@ const O = '/tmp/claude-0/s/306603855725/scratchpad/';
 (async () => {
   await new Promise((r) => srv.listen(8768, r));
   const b = await chromium.launch(); const errs = [];
-  const p = await b.newPage({ ...devices['iPhone 13'] });
+  const p = await b.newPage({ ...devices['iPhone 13'] }); await p.addInitScript(() => { try { localStorage.setItem('cq-board', '2d'); } catch (e) {} }); // these tests tap the flat board
   p.on('pageerror', (e) => errs.push(e.message));
   await p.route(/fonts\./, (r) => r.abort());
   await p.goto('http://localhost:8768/'); await p.waitForTimeout(400);

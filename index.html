@@ -70,8 +70,11 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hi
 #battle.tall{grid-template-columns:minmax(0,1fr);grid-template-rows:auto var(--bs) auto minmax(0,1fr) auto;grid-template-areas:"opp" "board" "me" "log" "cmd";justify-items:center}
 #battle.wide{grid-template-columns:var(--bs) minmax(0,calc(var(--u)*170))}
 .bt-board{grid-area:board;position:relative;width:var(--bs);height:var(--bs)}
-#board{width:100%;height:100%;image-rendering:pixelated;touch-action:none;display:block;cursor:pointer}
+#board{position:relative;width:100%;height:100%;image-rendering:pixelated;touch-action:none;display:block;cursor:pointer}
 #board.shake{animation:bshake .32s steps(2) 1}
+#board.ghost{opacity:0}
+#board3d{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;border-radius:2px;box-shadow:0 0 0 2px #000,0 6px 18px rgba(0,0,0,.45)}
+#board3d.hide{display:none}
 @keyframes bshake{0%{transform:translate(0,0)}25%{transform:translate(-2px,1px)}50%{transform:translate(2px,-1px)}75%{transform:translate(-1px,0)}100%{transform:translate(0,0)}}
 .bt-opp{grid-area:opp}.bt-me{grid-area:me}.bt-log{grid-area:log}.bt-cmd{grid-area:cmd}
 #battle.tall>*:not(.bt-board){width:min(100%,calc(var(--bs) + 40px))}
@@ -127,7 +130,7 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hi
 
     <div id="battle" class="hide wide">
       <div class="bt-opp box pl"><canvas id="oppPort" width="32" height="32"></canvas><div class="info"><div class="nm" id="oppName"></div><div class="tt" id="oppTitle"></div><div class="hp">HP<b><u id="oppHpT"></u><i id="oppHp"></i></b></div><div class="caps" id="oppCaps"></div></div></div>
-      <div class="bt-board"><canvas id="board" width="136" height="136"></canvas><div id="promo" class="hide"></div><div id="banner" class="hide"></div></div>
+      <div class="bt-board"><canvas id="board3d" class="hide"></canvas><canvas id="board" width="136" height="136"></canvas><div id="promo" class="hide"></div><div id="banner" class="hide"></div></div>
       <div class="bt-me box pl"><canvas id="mePort" width="32" height="32"></canvas><div class="info"><div class="nm" id="meName">Kit</div><div class="tt" id="meTitle">Hero of Pawnbrook</div><div class="hp">HP<b><u id="meHpT"></u><i id="meHp"></i></b></div><div class="caps" id="meCaps"></div></div><canvas id="joeyPort" class="joey" width="32" height="32" aria-label="Joey"></canvas></div>
       <div class="bt-log box"><div id="logLines"></div><div id="moves"></div></div>
       <div class="bt-cmd"><button class="btn" id="cHint">Owl 0</button><button class="btn" id="cUndo">Undo 0</button><button class="btn" id="cJoey">Joey</button><button class="btn" id="cRes">Resign</button></div>

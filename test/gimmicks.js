@@ -8,7 +8,7 @@ const O = process.argv[2] || '/tmp/claude-0/s/306603855725/scratchpad/';
 (async () => {
   await new Promise((r) => srv.listen(8772, r));
   const b = await chromium.launch(); const errs = [];
-  const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  const p = await b.newPage({ viewport: { width: 390, height: 844 } }); await p.addInitScript(() => { try { localStorage.setItem('cq-board', '2d'); } catch (e) {} }); // these tests tap the flat board
   p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   await p.route(/fonts\./, (r) => r.abort());
   const start = async (map, diff) => { await p.goto('about:blank'); await p.goto('http://localhost:8772/');
