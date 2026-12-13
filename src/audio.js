@@ -436,6 +436,93 @@
     duties: ['p50', 'p25'], p2modes: ['arp', 'arp', 'harm', 'double']
   });
 
+  // RIVAL - F major, bouncy and cheeky: Joey's duels with the rival cats.
+  song({
+    name: 'rival', bpm: 144, spb: 4, key: 5, mode: 'major',
+    p1: { w: 'p25', v: 0.23, gate: 0.6, sus: 0.5, dtc: 0.12, vib: true },
+    p2: { w: 'p12', v: 0.12, gate: 0.5, sus: 0.3, dtc: 0.06 },
+    tri: { v: 0.42, gate: 0.55 }, noi: { v: 0.17 },
+    A: { ch: ['F', 'F', 'Bb', 'C', 'F', 'Dm', 'Gm', 'C', 'Bb', 'C', 'Am', 'Dm', 'Gm', 'C', 'F', 'C'], mel:
+      'C5:2 F5:2 A5:2 F5:2 C6:4 A5:4 | G5:2 A5:2 F5:4 C5:8 | D5:2 F5:2 Bb5:2 D6:2 C6:4 Bb5:4 | A5:2 G5:2 E5:4 G5:8 |' +
+      ' C5:2 F5:2 A5:2 C6:2 F6:4 E6:2 C6:2 | D6:4 A5:2 F5:2 D5:8 | Bb5:2 A5:2 G5:2 D5:2 G5:4 Bb5:4 | A5:2 Bb5:2 C6:4 E5:8 |' +
+      ' F5:2 Bb5:2 D6:2 Bb5:2 F6:4 D6:4 | E6:4 C6:2 G5:2 E5:8 | C6:2 A5:2 E5:2 A5:2 C6:4 E6:4 | D6:6 C6:2 A5:8 |' +
+      ' G5:2 Bb5:2 D6:2 G6:2 F6:4 D6:4 | E6:2 D6:2 C6:2 Bb5:2 G5:4 E5:4 | F5:4 A5:4 C6:4 F6:4 | E6:2 r:2 C6:2 r:2 G5:8' },
+    B: { ch: ['Dm', 'Bb', 'F', 'C', 'Dm', 'Bb', 'C', 'C'], mel:
+      'A5:4 F5:2 A5:2 D6:6 C6:2 | Bb5:4 F5:4 D5:8 | C5:2 F5:2 A5:2 C6:2 A5:4 F5:4 | G5:6 E5:2 C5:8 |' +
+      ' D5:2 F5:2 A5:2 D6:2 F6:4 E6:4 | D6:4 Bb5:2 F5:2 D6:4 F6:4 | E6:4 G6:4 E6:4 C6:4 | Bb5:2 A5:2 G5:2 E5:2 C5:8' },
+    C: ['Bb', 'F', 'Gm', 'C', 'Bb', 'F', 'Dm', 'C', 'Bb', 'C', 'Am', 'Dm', 'Gm', 'C', 'F', 'C'],
+    form: ['I', 'A', 'B', 'C', 'D', 'A2', 'B2'], optional: ['D', 'B2'], swap: ['B', 'C'],
+    grooves: ['k:2 h:2 s:2 h:2 k:2 h:2 s:2 h:1 h:1', 'k:2 h:2 s:2 k:2 r:2 k:2 s:2 h:2', 'k:3 h:1 s:2 h:2 k:3 h:1 s:2 h:2'],
+    fills: ['s:2 h:2 s:2 h:2 s:1 s:1 s:1 s:1 o:4', 'k:2 s:2 k:2 s:2 s:2 s:2 o:4'],
+    brk: 'k:4 h:4 r:4 h:4',
+    bass: ['0:2 r:2 2-:2 r:2 0:2 r:2 2-:2 0+:2', BASS_8THS, '0:4 2-:2 0:2 1:4 2:4'], bassOct: 2,
+    arps: ['0:2 1:2 2:2 0+:2 2:2 1:2 0:2 2-:2', '0:2 2:2 0+:2 2:2 1:2 2:2 0+:2 2:2'], arpOct: 4,
+    duties: ['p25', 'p12'], p2modes: ['arp', 'counter', 'echo', 'harm']
+  });
+
+  // RIDDLE - D minor, slow and mysterious: the riddle stones.
+  song({
+    name: 'riddle', bpm: 88, spb: 4, key: 2, mode: 'minor', calm: true,
+    p1: { w: 'p12', v: 0.21, gate: 0.95, sus: 0.6, dtc: 0.35, vib: true },
+    p2: { w: 'p25', v: 0.11, gate: 0.7, sus: 0.35, dtc: 0.15 },
+    tri: { v: 0.38, gate: 0.9 }, noi: { v: 0.06 },
+    A: { ch: ['Dm', 'Dm', 'Bb', 'A', 'Gm', 'Dm', 'Bb', 'A', 'Dm', 'F', 'Gm', 'A'], mel:
+      'D5:4 F5:4 A5:8 | G5:4 F5:2 E5:2 F5:8 | D5:4 F5:4 Bb5:6 A5:2 | G5:4 E5:4 C#5:8 |' +
+      ' D5:4 G5:4 Bb5:8 | A5:6 G5:2 F5:8 | F5:4 D5:4 Bb4:4 D5:4 | E5:12 r:4 |' +
+      ' A5:4 D6:4 C6:4 A5:4 | C6:6 A5:2 F5:8 | G5:4 Bb5:4 D6:4 Bb5:4 | A5:12 r:4' },
+    B: { ch: ['Bb', 'F', 'Gm', 'Dm', 'Bb', 'Gm', 'A', 'A'], mel:
+      'F5:8 D5:4 F5:4 | A5:8 C6:8 | Bb5:6 A5:2 G5:8 | F5:4 E5:4 D5:8 |' +
+      ' D6:8 Bb5:4 F5:4 | G5:4 A5:4 Bb5:4 D6:4 | C#6:8 A5:8 | E5:12 r:4' },
+    C: ['Gm', 'Dm', 'Bb', 'A', 'Gm', 'Dm', 'Bb', 'A'],
+    form: ['I', 'A', 'B', 'D', 'A2', 'R'], optional: ['D'], swap: [],
+    grooves: ['r:8 h:4 h:4', 'k:8 h:8', 'r:4 h:4 r:4 h:2 h:2'],
+    fills: ['r:8 h:2 h:2 h:2 h:2'],
+    brk: 'r:12 h:4',
+    bass: ['0:8 2-:8', '0:4 r:4 0-:8', '0:12 2-:4'], bassOct: 2,
+    arps: ['0:2 2:2 0+:2 1+:2 0+:2 2:2 1:2 2:2', '0:4 2:4 0+:4 2:4'], arpOct: 4,
+    duties: ['p12', 'p25'], p2modes: ['arp', 'echo', 'arp', 'counter']
+  });
+
+  // FINAL - Bb minor: King Vorlund. Opens with the title's hero motif turned to minor.
+  song({
+    name: 'final', bpm: 160, spb: 4, key: 10, mode: 'minor',
+    p1: { w: 'p50', v: 0.22, gate: 0.88, sus: 0.6, dtc: 0.15, vib: true },
+    p2: { w: 'p25', v: 0.11, gate: 0.55, sus: 0.3, dtc: 0.05 },
+    tri: { v: 0.45, gate: 0.6 }, noi: { v: 0.21 },
+    A: { ch: ['Bbm', 'Bbm', 'Gb', 'F', 'Bbm', 'Ebm', 'F', 'F', 'Gb', 'Ab', 'Fm', 'Bbm', 'Gb', 'Ab', 'F', 'F'], mel:
+      'F4:6 Bb4:2 Db5:4 F5:4 | Eb5:6 Db5:2 C5:4 Bb4:4 | Db5:4 F5:4 Bb5:6 Ab5:2 | A5:4 F5:4 C5:8 |' +
+      ' Db5:6 F5:2 Bb5:4 Db6:4 | Gb5:4 Eb5:4 Bb4:8 | C5:2 F5:2 A5:2 C6:2 Eb6:4 C6:4 | A5:8 F5:4 C5:4 |' +
+      ' Db6:4 Bb5:2 Gb5:2 Db5:4 Gb5:4 | Eb6:4 C6:2 Ab5:2 Eb5:4 Ab5:4 | F5:2 Ab5:2 C6:2 F6:2 Eb6:4 C6:4 | Db6:6 C6:2 Bb5:8 |' +
+      ' Bb5:2 Db6:2 Gb6:4 F6:2 Db6:2 Bb5:4 | C6:2 Eb6:2 Ab6:4 Gb6:2 Eb6:2 C6:4 | A5:2 C6:2 F6:4 Eb6:4 C6:4 | A5:2 C6:2 Eb6:2 F6:2 A6:8' },
+    B: { ch: ['Ebm', 'Bbm', 'Gb', 'F', 'Ebm', 'Bbm', 'F', 'F'], mel:
+      'Bb5:4 Gb5:2 Eb5:2 Gb5:4 Bb5:4 | Db6:6 C6:2 Bb5:8 | Db6:4 Bb5:4 Gb5:4 Bb5:4 | C6:8 A5:4 F5:4 |' +
+      ' Eb6:4 Db6:2 Bb5:2 Gb5:4 Eb5:4 | F5:4 Bb5:2 Db6:2 F6:8 | Eb6:4 C6:4 A5:4 F5:4 | C5:2 F5:2 A5:2 C6:2 F6:8' },
+    C: ['Gb', 'Ab', 'Bbm', 'Bbm', 'Ebm', 'F', 'Bbm', 'Bbm', 'Gb', 'Ab', 'Fm', 'Bbm', 'Gb', 'Ab', 'F', 'F'],
+    form: ['I', 'A', 'B', 'C', 'D', 'A2', 'B2'], optional: ['D'], swap: ['B', 'C'],
+    grooves: ['k:2 h:1 h:1 s:2 h:2 k:2 k:2 s:2 h:1 s:1', 'k:1 k:1 h:2 s:2 h:2 k:1 k:1 h:2 s:2 s:1 s:1', 'k:2 h:2 s:2 k:2 k:2 h:2 s:2 h:2'],
+    fills: ['s:1 s:1 s:1 s:1 s:2 s:2 s:1 s:1 s:1 s:1 k:2 o:2', 'k:2 k:2 s:1 s:1 s:1 s:1 k:2 k:2 s:1 s:1 o:2'],
+    brk: 'k:4 r:4 k:4 h:2 h:2',
+    bass: [rep('0:1 r:1', 4) + ' ' + rep('0+:1 r:1 0:1 r:1', 2), '0:2 0:1 0+:1 0:2 0:1 0+:1 2-:2 2-:1 0+:1 0:2 r:2', BASS_8THS], bassOct: 2,
+    arps: [rep('0:1 0+:1 2:1 0+:1', 4), rep('0:1 2:1 0+:1 1+:1', 4)], arpOct: 3,
+    duties: ['p50', 'p25'], p2modes: ['arp', 'harm', 'double', 'counter']
+  });
+
+  // ENDING - the title theme again, slow and warm: peace returns to the kingdom.
+  song({
+    name: 'ending', bpm: 96, spb: 4, key: 2, mode: 'major', calm: true,
+    p1: { w: 'p25', v: 0.22, gate: 0.92, sus: 0.6, dtc: 0.35, vib: true },
+    p2: { w: 'p12', v: 0.12, gate: 0.8, sus: 0.4, dtc: 0.15 },
+    tri: { v: 0.38, gate: 0.8 }, noi: { v: 0.08 },
+    A: SONGS.title.A, B: SONGS.title.B, C: SONGS.title.C,
+    form: ['I', 'A', 'B', 'A2', 'R'], optional: [], swap: [],
+    grooves: ['r:4 h:4 r:4 h:2 h:2', 'k:4 h:4 r:4 h:4', 'h:4 h:4 h:4 h:2 h:2'],
+    fills: ['r:4 h:4 h:2 h:2 h:2 h:2', 'k:4 h:4 k:4 s:4'],
+    brk: 'r:8 h:8',
+    bass: ['0:4 2-:4 0:4 2-:4', '0:8 2-:4 1-:4'], bassOct: 3,
+    arps: ['0:2 2:2 1:2 2:2 0+:2 2:2 1:2 2:2', '0:4 1:4 2:4 1:4'], arpOct: 4,
+    duties: ['p25', 'p50'], p2modes: ['arp', 'counter', 'harm']
+  });
+
   // ---- arrangement: one pass through a song, re-voiced with a per-pass seeded RNG
   function formSeconds(sp, form) {
     var bars = 0;
@@ -597,6 +684,15 @@
     noi: { v: 0.2, seq: 's:2 s:2 k:4 r:2 s:2 s:2 s:2 k:6 s:2 s:4 k:4 o:8 r:4' }
   };
 
+  // CROWN - the hero motif from the title, as a fanfare for each crown shard. Plays once.
+  T.crown = {
+    bpm: 120, spb: 4, loop: false,
+    p1: { w: 'p50', v: 0.26, gate: 0.92, sus: 0.7, dtc: 0.3, vib: true, seq: 'A4:2 D5:2 F#5:2 A5:6 r:2 A5:2 B5:2 C#6:2 D6:12 r:4' },
+    p2: { w: 'p25', v: 0.15, gate: 0.9, sus: 0.6, dtc: 0.3, seq: 'F#4:2 A4:2 D5:2 F#5:6 r:2 F#5:2 G5:2 A5:2 F#5:12 r:4' },
+    tri: { v: 0.42, gate: 0.95, seq: 'D3:8 r:4 G3:4 A3:8 D3:8 r:4' },
+    noi: { v: 0.2, seq: 's:2 s:2 s:2 k:6 r:2 s:2 s:2 s:2 o:12 r:4' }
+  };
+
   // DEFEAT - short, sad A minor jingle, plays once.
   T.defeat = {
     bpm: 72, spb: 4, loop: false,
@@ -667,7 +763,17 @@
     r.music.gain.value = 0.55;
     r.sfx = ctx.createGain();
     r.sfx.gain.value = 0.8;
-    r.music.connect(r.master);
+    // music: a gentle lowpass to round off the pulse waves, plus a soft stereo echo (like a 16-bit console's)
+    r.musicTone = ctx.createBiquadFilter(); r.musicTone.type = 'lowpass'; r.musicTone.frequency.value = 7200; r.musicTone.Q.value = 0.5;
+    r.music.connect(r.musicTone); r.musicTone.connect(r.master);
+    var mk = function (sec, pan) {
+      var d = ctx.createDelay(1), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      d.delayTime.value = sec; if (p) { p.pan.value = pan; d.connect(p); return { d: d, out: p }; } return { d: d, out: d };
+    };
+    var send = ctx.createGain(), lp = ctx.createBiquadFilter(), fb = ctx.createGain(), wet = ctx.createGain(), dl = mk(0.21, -0.6), dr = mk(0.32, 0.6);
+    send.gain.value = 1; lp.type = 'lowpass'; lp.frequency.value = 2600; fb.gain.value = 0.32; wet.gain.value = 0.2;
+    r.musicTone.connect(send); send.connect(lp); lp.connect(dl.d); lp.connect(dr.d);
+    dl.out.connect(wet); dr.out.connect(wet); dr.d.connect(fb); fb.connect(lp); wet.connect(r.master);
     r.sfx.connect(r.master);
     r.master.connect(r.comp);
     r.comp.connect(r.out);
@@ -756,7 +862,17 @@
     }
   }
 
+  var CH_PAN = { p1: -0.18, p2: 0.3, tri: 0, noi: 0.08 };
+  function chanBus(ctx, bus) { // the track's bus, split per channel with a little stereo placement
+    var out = { bus: bus };
+    Object.keys(CH_PAN).forEach(function (c) {
+      if (!ctx.createStereoPanner || !CH_PAN[c]) { out[c] = bus; return; }
+      var p = ctx.createStereoPanner(); p.pan.value = CH_PAN[c]; p.connect(bus); out[c] = p;
+    });
+    return out;
+  }
   function playEvent(r, track, e, t, dest) {
+    if (dest && dest.bus) dest = dest[e.ch] || dest.bus;
     var cd = track.def[e.ch], dur = e.len * track.stepDur, v = cd.v * (e.vm || 1);
     if (e.ch === 'noi') { drum(r, e.drum, t, v, dest); return; }
     if (e.ch === 'tri') {
@@ -957,7 +1073,7 @@
     var startAt = now + (fadeOld ? 0.25 : 0.06);
     bus.gain.setValueAtTime(0, now);
     bus.gain.linearRampToValueAtTime(1, startAt + 0.02);
-    current = { name: wanted, bus: bus, player: new Player(rig, TRACKS[wanted], startAt, bus, isMusicMuted) };
+    current = { name: wanted, bus: bus, player: new Player(rig, TRACKS[wanted], startAt, chanBus(ctx, bus), isMusicMuted) };
     tick();
   }
 
@@ -1097,7 +1213,7 @@
       if (isTrack) {
         var bus = octx.createGain();
         bus.connect(r.music);
-        new Player(r, TRACKS[name], 0.01, bus).schedule(seconds);
+        new Player(r, TRACKS[name], 0.01, chanBus(octx, bus)).schedule(seconds);
       } else {
         SFX[name](r, 0.01);
       }

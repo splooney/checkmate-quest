@@ -240,7 +240,7 @@ function loadMap(id, x, y, dir) {
     return { d, x: pos.x, y: pos.y, hx: pos.x, hy: pos.y, px: pos.x * TS, py: pos.y * TS, dir: moved(d) ? 'down' : d.dir, moving: false, f: 0, sprite: d.sprite,
       timer: 60 + Math.random() * 120 | 0, talkI: 0 };
   });
-  AU.music(map.music);
+  AU.music(musicFor(map));
   showArea(map.name);
   updHud();
 }
@@ -523,6 +523,13 @@ function checkSight() {
     }
   }
 }
+// the overworld music follows the story: the meadows turn into a march once all crown shards are found,
+// and after the Black King falls Pawnbrook and the meadows play the hero's theme, slow and warm
+function musicFor(m) {
+  if (S.done && (m.music === 'village' || m.music === 'field')) return 'ending';
+  if (m.music === 'field' && S.crowns >= WD.CROWNS_NEEDED) return 'title';
+  return m.music;
+}
 async function spotted(n, dist) {
   mode = 'script';
   AU.sfx('encounter'); bubble = { n, until: frame + 45 };
@@ -534,9 +541,10 @@ async function spotted(n, dist) {
 }
 async function challenge(n) {
   const d = n.d, t = d.trainer;
-  if (t.boss) AU.music(t.final ? 'boss' : 'boss');
+  const tune = t.final ? 'final' : t.boss ? 'boss' : t.joey ? 'rival' : 'battle';
+  if (t.boss) AU.music(tune);
   await say(t.intro, t.name);
-  const res = await battle(t, t.boss ? 'boss' : 'battle');
+  const res = await battle(t, tune);
   // rating update, like an online chess account (K = 32)
   const rk = t.joey ? 'joeyElo' : 'elo', who = t.joey ? 'Joey' : 'Kit';
   const before = S[rk], expect = 1 / (1 + Math.pow(10, (effElo(t.elo) - S[rk]) / 400));
@@ -556,7 +564,7 @@ async function challenge(n) {
       else await say('Kit hangs it in the wardrobe in the trophy room at home.');
     }
     if (t.boss && !t.final) {
-      S.crowns++; updHud(); AU.sfx('item');
+      S.crowns++; updHud(); AU.music('crown');
       await say(`Kit received a Crown Shard! (${S.crowns} of ${WD.CROWNS_NEEDED})`);
     }
     if (d.after) { await npcWalkTo(n, d.after.x, d.after.y); n.dir = 'down'; }
@@ -577,7 +585,7 @@ async function challenge(n) {
     await say(eloLine);
     n.dir = d.dir;
   }
-  AU.music(map.music);
+  AU.music(musicFor(map));
 }
 
 // ---------- start menu ----------
@@ -966,7 +974,7 @@ function battle(def, music) {
     // transition: flash
     AU.sfx('encounter');
     for (let i = 0; i < 3; i++) { await fade(true, true); await fade(false); }
-    AU.music(pz ? 'woods' : music);
+    AU.music(pz ? 'riddle' : music);
     $('#oppName').textContent = def.name + (def.elo != null ? ` (${effElo(def.elo)})` : '');
     $('#oppTitle').textContent = def.title || '';
     $('#meName').textContent = pz ? 'Kit' : def.joey ? `Joey (${S.joeyElo})` : `Kit (${S.elo})`;
@@ -1456,7 +1464,7 @@ const battleKeys = (k) => { if (mode === 'battle' && B && !pressHook && k === 'b
 // ENDING / TITLE / BOOT
 // =====================================================================
 async function ending() {
-  AU.music('title');
+  AU.music('ending');
   await say(['The Black King topples. A deep chime rolls across Rankfall...', 'Tick. Tock. Every clock in the kingdom starts again.',
     'Mom\'s bread finishes baking. Pip claims he helped. Elder Rowan smiles.', 'Kit, hero of Pawnbrook, has restored the crown of Rankfall!']);
   S.done = 1; save();

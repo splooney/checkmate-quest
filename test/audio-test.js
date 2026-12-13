@@ -37,7 +37,7 @@ function check(cond, msg) {
   console.log('API');
   check(meta.api && meta.mutedType === 'boolean' && meta.musicMutedType === 'boolean',
     'AUDIO exposes unlock/music/sfx/setMuted/setMusicMuted/setVolume/muted/musicMuted');
-  const expectTracks = ['title', 'village', 'field', 'woods', 'harbor', 'snow', 'castle', 'battle', 'boss', 'victory', 'defeat'];
+  const expectTracks = ['title', 'village', 'field', 'woods', 'harbor', 'snow', 'castle', 'battle', 'boss', 'rival', 'riddle', 'final', 'ending', 'victory', 'defeat', 'crown'];
   const expectSfx = ['blip', 'select', 'cancel', 'bump', 'door', 'encounter', 'move', 'capture', 'check', 'castle',
     'promote', 'illegal', 'coin', 'item', 'heal', 'save', 'win', 'lose', 'stairs'];
   check(expectTracks.every((t) => meta.tracks.includes(t)), 'all 11 tracks present');
@@ -54,10 +54,10 @@ function check(cond, msg) {
   check(pre.ok && pre.state.ctx === 'none', 'no throw, no AudioContext before unlock');
 
   console.log('Track structure / variation');
-  const loopTracks = ['title', 'village', 'field', 'woods', 'harbor', 'snow', 'castle', 'battle', 'boss'];
+  const loopTracks = ['title', 'village', 'field', 'woods', 'harbor', 'snow', 'castle', 'battle', 'boss', 'rival', 'riddle', 'final', 'ending'];
   for (const t of expectTracks) {
     const info = await page.evaluate((n) => AUDIO._trackInfo(n), t);
-    if (!info.loop) { check(['victory', 'defeat'].includes(t) && info.seconds < 15, `${t}: one-shot (${info.seconds.toFixed(1)}s)`); continue; }
+    if (!info.loop) { check(['victory', 'defeat', 'crown'].includes(t) && info.seconds < 15, `${t}: one-shot (${info.seconds.toFixed(1)}s)`); continue; }
     const passes = await page.evaluate((n) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => AUDIO._pass(n, k)), t);
     const secs = passes.map((p) => p.seconds);
     check(secs.every((x) => x >= 90 && x <= 150),
