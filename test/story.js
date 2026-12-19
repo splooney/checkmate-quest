@@ -23,7 +23,7 @@ const O = process.argv[2] || '/tmp/claude-0/s/306603855725/scratchpad/';
   // each map: arriving triggers the White Knight; winning moves on
   for (const [map, x, y, id, tune] of [['woods', 1, 10, 'wk1', 'boss'], ['harbor', 14, 15, 'wk2', 'boss'], ['frost', 24, 14, 'wk3', 'boss']]) {
     await start(Object.assign({}, base, { map, x, y, flags: Object.assign({ 't:wk1': id === 'wk3' ? 1 : 0, 't:wk2': id === 'wk3' ? 1 : 0 }, base.flags) }));
-    await key(DIRKEY[map]); await key(DIRKEY[map]);
+    if (map !== 'woods') { await key(DIRKEY[map]); await key(DIRKEY[map]); } // the woods knight must start the duel on arrival alone
     await pressUntilBattle();
     const info = await p.evaluate(() => ({ name: window.__cq.battle && window.__cq.battle.def.name, wk: window.__cq.battle && window.__cq.battle.def.wk, music: window.__cq.music }));
     if (id === 'wk1') await p.screenshot({ path: O + 'story-wk1.png' });

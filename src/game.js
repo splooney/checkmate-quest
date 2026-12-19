@@ -243,6 +243,8 @@ function loadMap(id, x, y, dir) {
   AU.music(musicFor(map));
   showArea(map.name);
   updHud();
+  // the masked rival waits at the entrance, so the duel starts on arrival without needing a first step
+  if (npcs.some((n) => n.d.trainer && n.d.trainer.wk && !beaten(n.d))) setTimeout(() => { if (mode === 'walk') checkSight(); }, 900);
 }
 let areaT = null;
 function showArea(name) {
