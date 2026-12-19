@@ -543,14 +543,16 @@ async function spotted(n, dist) {
 // ---- story scenes
 const SCENES = {
   async pip_gate() {
-    AU.music('danger');
+    AU.music('home');
     await say(['Corbin! You made it!', 'The throne room is straight ahead, past the guards. I will keep the gate behind you.', 'Do not stop. And Corbin... I believe in you. For real this time.'], 'Pip');
+    AU.music(musicFor(map));
   }
 };
 // the unmasking, after the third duel with the White Knight
 async function wkReveal() {
-  AU.music('sad');
-  for (const [who, lines] of WD.WK.reveal) await say(lines, who);
+  AU.music('mystery');
+  for (const [who, lines] of WD.WK.reveal) { if (who === 'Pip') AU.music('home'); await say(lines, who); }
+  AU.music(musicFor(map));
   S.flags.wk_reveal = 1; give({ scroll: 1 }); AU.sfx('item');
   await say(`Corbin received ${itemText({ scroll: 1 })}!`); save();
 }
@@ -568,7 +570,7 @@ function tuneFor(d, t) {
 }
 async function challenge(n) {
   const d = n.d, t = d.trainer;
-  const wk = t.wk ? ['wk1', 'wk2', 'wk3'].filter((k) => S.flags['t:' + k]).length : -1; // White Knight duels already won
+  const wk = t.wk ? t.wk - 1 : -1; // which White Knight duel this is (0..2)
   const tune = tuneFor(d, t);
   if (t.cue) AU.music(t.cue); else if (t.boss) AU.music(tune);
   let intro = t.wk ? WD.WK.intros[wk] : t.intro;
@@ -597,7 +599,7 @@ async function challenge(n) {
       S.crowns++; updHud(); AU.music('crown');
       await say(`Corbin received a Crown Shard! (${S.crowns} of ${WD.CROWNS_NEEDED})`);
     }
-    if (t.wk && wk === 2) { await wkReveal(); npcs = npcs.filter((q) => q !== n); }
+    if (t.wk) { npcs = npcs.filter((q) => q !== n); if (t.wk === 3) await wkReveal(); }
     else if (d.after) { await npcWalkTo(n, d.after.x, d.after.y); n.dir = 'down'; }
     save();
     if (t.final) await ending();
@@ -942,7 +944,7 @@ function setHp(me, op) {
   if (B.def && B.def.final && !B.phase2 && !B.over && op < 38) { // the Black King makes a last stand
     B.phase2 = 1; AU.music('final2'); shakeBoard();
     for (const l of WD.WK.phase2) log(l, 'o');
-    if (S.flags.wk_reveal) { S.items.scroll++; log(WD.WK.phase2pip, 'g'); AU.sfx('item'); updCaps(); }
+    if (S.flags.wk_reveal) { if (!S.flags.pip_scroll) { S.flags.pip_scroll = 1; S.items.scroll++; AU.sfx('item'); updCaps(); } log(WD.WK.phase2pip, 'g'); }
   }
   const col = (v) => v > 50 ? '#5fd068' : v > 22 ? '#f5c542' : '#e8453c';
   const a = $('#meHp'), b = $('#oppHp'); a.style.width = me + '%'; a.style.backgroundColor = col(me); b.style.width = op + '%'; b.style.backgroundColor = col(op);
@@ -1502,7 +1504,7 @@ const battleKeys = (k) => { if (mode === 'battle' && B && !pressHook && k === 'b
 async function ending() {
   AU.music('ending');
   await say(['The Black King topples. A deep chime rolls across Rankfall...', 'Tick. Tock. Every clock in the kingdom starts again.',
-    'Mom\'s bread finishes baking. Pip claims he helped. Elder Rowan smiles.', 'Corbin, hero of Pawnbrook, has restored the crown of Rankfall!']);
+    'Mom\'s bread finishes baking. Pip tells everyone he helped. For once, it is true. Elder Rowan smiles.', 'Corbin, hero of Pawnbrook, has restored the crown of Rankfall!']);
   if (S.flags.wk_reveal) await say(WD.WK.ending);
   S.done = 1; save();
   await say([`Battles won: ${S.wins}. Battles lost: ${S.losses}. Coins: ${S.coins}.`, 'THE END. Thank you for playing Checkmate Quest!', 'You can keep exploring and rematch the riddle stones.']);

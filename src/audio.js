@@ -416,9 +416,9 @@
   // BATTLE 2 "Back Alley Brawl" - F minor, 110 bpm: a funk/fusion groove with slap bass, electric piano and sax.
   song({
     name: 'battle2', bpm: 110, spb: 4, key: 5, mode: 'minor', crash: true, big: ['A2', 'B2'],
-    p1: { inst: 'sax', v: 0.2, gate: 0.78, alt: ['bigbrass:0.9', 'leadgtr:0.85'] },
-    p2: { inst: 'epiano', v: 0.14, gate: 0.8, alt: ['mutegtr:0.9', 'brassstab:1.0'] },
-    tri: { inst: 'slap', v: 0.3, gate: 0.7 }, noi: { v: 0.2 }, pad: { inst: 'strings', v: 0.03 },
+    p1: { inst: 'sax', v: 0.23, gate: 0.78, alt: ['bigbrass:0.9', 'leadgtr:0.85'] },
+    p2: { inst: 'epiano', v: 0.16, gate: 0.8, alt: ['mutegtr:0.9', 'brassstab:1.0'] },
+    tri: { inst: 'slap', v: 0.34, gate: 0.7 }, noi: { v: 0.22 }, pad: { inst: 'strings', v: 0.03 },
     A: { ch: ['Fm7', 'Fm7', 'Bb7', 'Bb7', 'Fm7', 'Ab', 'Gm7', 'C7', 'Fm7', 'Fm7', 'Bb7', 'Eb7', 'Abmaj7', 'Gm7', 'C7', 'C7'], mel: [
       'r:2 F5:1 Ab5:1 C6:2 r:1 Bb5:1 Ab5:2 r:1 F5:1 r:2 Eb5:2', 'F5:2 r:2 Ab5:1 Bb5:1 C6:4 r:2 Bb5:2 Ab5:2',
       'Bb5:2 r:1 D6:1 F6:2 r:1 Eb6:1 D6:2 Bb5:2 r:2 F5:2', 'Ab5:2 Bb5:2 r:2 D6:2 Ab5:4 r:2 F5:2',
@@ -566,9 +566,9 @@
   // RIVAL "Cat Fight" - Bb major: sneaky clarinet over funk guitar chops and a slap-bass groove.
   song({
     name: 'rival', bpm: 138, spb: 4, key: 10, mode: 'major', crash: true,
-    p1: { inst: 'clarinet', v: 0.22, gate: 0.7, alt: ['sax:1', 'marimba:1.2'] },
+    p1: { inst: 'clarinet', v: 0.25, gate: 0.7, alt: ['sax:1', 'marimba:1.2'] },
     p2: { inst: 'mutegtr', v: 0.1, gate: 0.8, alt: ['pizz:1.5', 'epiano:1.3'] },
-    tri: { inst: 'slap', v: 0.3, gate: 0.6 }, noi: { v: 0.2 }, pad: { inst: 'strings', v: 0.025 },
+    tri: { inst: 'slap', v: 0.33, gate: 0.6 }, noi: { v: 0.22 }, pad: { inst: 'strings', v: 0.025 },
     A: { ch: ['Bb', 'Gm', 'Eb', 'F', 'Bb', 'Gm', 'C', 'F', 'Eb', 'F', 'Dm', 'Gm', 'Eb', 'F', 'Bb', 'F'], mel:
       'F5:1 r:1 Bb5:1 r:1 D6:2 C6:2 Bb5:2 F5:2 D5:4 | G5:2 Bb5:2 D6:2 Bb5:2 G5:8 | Eb5:1 r:1 G5:1 r:1 Bb5:2 G5:2 Eb6:4 D6:4 | C6:6 A5:2 F5:8 |' +
       ' D6:1 r:1 D6:1 r:1 F6:2 D6:2 Bb5:4 F5:4 | Bb5:2 A5:2 G5:2 D5:2 G5:8 | E5:2 G5:2 C6:2 E6:2 D6:4 C6:4 | A5:12 r:4 |' +
@@ -664,7 +664,7 @@
   });
 
   // ---------------------------------------------------------------- ROOM AND STORY THEMES
-  // HOME "Kit's Kitchen" - C major waltz: a music box and soft guitar, warm and cosy.
+  // HOME "Corbin's Kitchen" - C major waltz: a music box and soft guitar, warm and cosy.
   song({
     name: 'home', bpm: 88, spb: 4, bpb: 3, key: 0, mode: 'major', calm: true,
     p1: { inst: 'bell', v: 0.21, gate: 1 }, p2: { inst: 'guitar', v: 0.14, gate: 1 },

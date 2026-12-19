@@ -37,10 +37,10 @@ function check(cond, msg) {
   console.log('API');
   check(meta.api && meta.mutedType === 'boolean' && meta.musicMutedType === 'boolean',
     'AUDIO exposes unlock/music/sfx/setMuted/setMusicMuted/setVolume/muted/musicMuted');
-  const expectTracks = ['title', 'village', 'field', 'woods', 'harbor', 'snow', 'castle', 'battle', 'boss', 'rival', 'riddle', 'final', 'ending', 'victory', 'defeat', 'crown'];
+  const expectTracks = ['title', 'village', 'field', 'woods', 'harbor', 'snow', 'castle', 'battle', 'boss', 'rival', 'riddle', 'final', 'ending', 'victory', 'defeat', 'crown', 'boss_victory', 'battle2', 'battle3', 'boss_thorn', 'boss_brine', 'boss_glacia', 'final2', 'home', 'shop', 'inn', 'trophy', 'sad', 'mystery', 'danger'];
   const expectSfx = ['blip', 'select', 'cancel', 'bump', 'door', 'encounter', 'move', 'capture', 'check', 'castle',
     'promote', 'illegal', 'coin', 'item', 'heal', 'save', 'win', 'lose', 'stairs'];
-  check(expectTracks.every((t) => meta.tracks.includes(t)), 'all 11 tracks present');
+  check(expectTracks.every((t) => meta.tracks.includes(t)), 'all tracks present');
   check(expectSfx.every((t) => meta.sfx.includes(t)), 'all 19 sfx present');
 
   console.log('Pre-unlock calls are silent no-ops');
@@ -54,10 +54,10 @@ function check(cond, msg) {
   check(pre.ok && pre.state.ctx === 'none', 'no throw, no AudioContext before unlock');
 
   console.log('Track structure / variation');
-  const loopTracks = ['title', 'village', 'field', 'woods', 'harbor', 'snow', 'castle', 'battle', 'boss', 'rival', 'riddle', 'final', 'ending'];
+  const loopTracks = ['title', 'village', 'field', 'woods', 'harbor', 'snow', 'castle', 'battle', 'boss', 'rival', 'riddle', 'final', 'ending', 'battle2', 'battle3', 'boss_thorn', 'boss_brine', 'boss_glacia', 'final2', 'home', 'shop', 'inn', 'trophy', 'sad', 'mystery', 'danger'];
   for (const t of expectTracks) {
     const info = await page.evaluate((n) => AUDIO._trackInfo(n), t);
-    if (!info.loop) { check(['victory', 'defeat', 'crown'].includes(t) && info.seconds < 15, `${t}: one-shot (${info.seconds.toFixed(1)}s)`); continue; }
+    if (!info.loop) { check(['victory', 'defeat', 'crown', 'boss_victory'].includes(t) && info.seconds < 15, `${t}: one-shot (${info.seconds.toFixed(1)}s)`); continue; }
     const passes = await page.evaluate((n) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => AUDIO._pass(n, k)), t);
     const secs = passes.map((p) => p.seconds);
     check(secs.every((x) => x >= 90 && x <= 150),
@@ -72,7 +72,7 @@ function check(cond, msg) {
     const sorted = passes.every((p) => p.events.every((e, i) => i === 0 || e[0] >= p.events[i - 1][0]) && p.events.every((e) => e[0] < p.steps && e[3] > 0));
     check(sorted, `${t}: events sorted and inside the pass`);
   }
-  for (const t of ['village', 'woods', 'snow']) {
+  for (const t of ['village', 'woods', 'snow', 'home', 'inn', 'trophy', 'sad', 'mystery']) {
     const p = await page.evaluate((n) => AUDIO._pass(n, 1), t);
     check(p.form[p.form.length - 1] === 'R', `${t}: ends each pass with a soft rest section`);
   }
