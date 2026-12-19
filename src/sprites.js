@@ -1162,6 +1162,40 @@ globalThis.SPRITES = {
       '8uu77Cwwwwwwwwww7wwwggggGG888777',
       'Cuu77Cwwwwwwwwwu7wwwggggGG88C777',
     ],
+    pip: [
+      '............z.....Bz............',
+      '...........nqz...Bqoz...........',
+      '...........nqoz.Bqobz...........',
+      '..........nqqboBqobbz...Bz......',
+      '......z...BqoqoqoooboBzzobz.....',
+      '.....zoBnBqoooqooooobobbBnz.....',
+      '......BqqqooooooooobbnnBBz......',
+      '......nqooqoooooooobnnnBBz......',
+      '......BqooooooooooonnnnBBz......',
+      '......zooooooooooonnnnnBBz......',
+      '.......BqoooooooobbnnnBBz.......',
+      '.......zobnnnooobbbBBBBBz.......',
+      '........habbSSSSbbsssBh%........',
+      '.......haSkkkaSSSsskkkSs%.......',
+      '......haaawwbSSSSSSwwbshh%......',
+      '......haaawnnSSSSSSwnnhhh%......',
+      '......%aShSSSSSSSSSSShhhh%......',
+      '.......%ShSSbSSSsSSSbhhh%.......',
+      '........%kAASSbssSbssrr%........',
+      '.........DAssSSSSSshhhrD........',
+      '..........DssSSssshhh%D.........',
+      '...........%kSRRRRhk%...........',
+      '.......ddddkkraSshRkkQQQQ.......',
+      '......dMMMMMLaSSsssLeeeeEQ......',
+      '.....dMLLeLeaSSSsshsEEEqbEQ.....',
+      '....dMLLeeeeeSSSshheeEEoodEQ....',
+      '...dMeeeeeeeeeSSSseeeEEbbdddQ...',
+      '..dMeeeeeeeeeeeSseeeeddbbddddQ..',
+      '.dLeeeeeeeeeeeeeeeeeedooooddddQ.',
+      '.dLeeeeeeeeeeeeeeeEEEdddddddddQ.',
+      '.dLEEEEEEEEEEEEdEdddddddddddddQ.',
+      'QeEEEEEEEEEEEEdddddddddddddddddQ',
+    ],
     elder: [
       '................................',
       '................................',
@@ -3859,8 +3893,8 @@ globalThis.SPRITES = {
     white_knight: {
       down: [
         [
-          '.......u6.......',
           '......ucc6......',
+          '......ucu6......',
           '.....GccCC6.....',
           '....Gwwwww#k....',
           '...Gwwwwwww#k...',
@@ -3877,8 +3911,8 @@ globalThis.SPRITES = {
           '..kkkkkkkkkkkk..',
         ],
         [
-          '.......u6.......',
           '......ucc6......',
+          '......ucu6......',
           '.....GccCC6.....',
           '....Gwwwww#k....',
           '...Gwwwwwww#k...',
@@ -3897,8 +3931,8 @@ globalThis.SPRITES = {
       ],
       up: [
         [
-          '.......u6.......',
           '......ucc6......',
+          '......ucu6......',
           '.....GccCC6.....',
           '....Gwwwww#k....',
           '...Gwwwwwww#k...',
@@ -3915,8 +3949,8 @@ globalThis.SPRITES = {
           '..kkkkkkk6666k..',
         ],
         [
-          '.......u6.......',
           '......ucc6......',
+          '......ucu6......',
           '.....GccCC6.....',
           '....Gwwwww#k....',
           '...Gwwwwwww#k...',
@@ -3935,8 +3969,8 @@ globalThis.SPRITES = {
       ],
       left: [
         [
-          '......u6........',
           '.....ucc6.......',
+          '.....ucu6.......',
           '....uccCC6......',
           '....Gwwwww#k....',
           '...Gwwwwwww#k...',
@@ -3953,8 +3987,8 @@ globalThis.SPRITES = {
           '......kkkkk66k..',
         ],
         [
-          '......u6........',
           '.....ucc6.......',
+          '.....ucu6.......',
           '....uccCC6......',
           '....Gwwwww#k....',
           '...Gwwwwwww#k...',
@@ -3973,8 +4007,8 @@ globalThis.SPRITES = {
       ],
       right: [
         [
-          '........u6......',
-          '.......Ucc6.....',
+          '.......ucc6.....',
+          '.......U886.....',
           '......G8Ccc6....',
           '....k#wwwwlk....',
           '...k#wwwwwwwk...',
@@ -3991,8 +4025,8 @@ globalThis.SPRITES = {
           '..k66kkkkk......',
         ],
         [
-          '........u6......',
-          '.......Ucc6.....',
+          '.......ucc6.....',
+          '.......U886.....',
           '......G8Ccc6....',
           '....k#wwwwlk....',
           '...k#wwwwwwwk...',

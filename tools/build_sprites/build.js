@@ -177,7 +177,7 @@ const REQUIRED = {
   tiles: 'grass grass2 flowers path sand water water2 tree pine rock bush fence wall wall_top floor carpet checker roof roof_blue house_wall window door castle_door bridge sign chest chest_open stairs torch pillar throne cave snow ice_tree lava dark_floor statue',
   chars: 'hero white_knight mom elder kid villager farmer knight monk sailor witch ranger frost guard merchant boss_woods boss_harbor boss_peak boss_final',
   pieces: 'wp wn wb wr wq wk bp bn bb br bq bk',
-  portraits: 'hero white_knight elder ranger sailor frost knight witch monk boss_woods boss_harbor boss_peak boss_final pawn_grunt',
+  portraits: 'hero pip white_knight elder ranger sailor frost knight witch monk boss_woods boss_harbor boss_peak boss_final pawn_grunt',
   ui: 'heart coin cursor scroll owl key crown',
 };
 for (const [sec, names] of Object.entries(REQUIRED)) for (const n of names.split(' ')) if (!SPRITES[sec][n]) errors.push(`missing ${sec}.${n}`);

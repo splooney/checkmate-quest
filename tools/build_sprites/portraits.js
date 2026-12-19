@@ -164,6 +164,33 @@ PORTRAITS.white_knight = (() => {
   return finish(g);
 })();
 
+// ---------- PIP (village kid, ~10) ----------
+PORTRAITS.pip = (() => {
+  const g = P();
+  shoulders(g, 'e', 'E', { top: 23 });
+  // tunic collar and a pocket with a wooden pawn toy
+  poly(g, [[12, 24.5], [20, 24.5], [16, 28]], 'S');
+  rect(g, 21, 27, 26, 31, 'E');
+  rect(g, 21, 27, 26, 27, 'd');
+  ell(g, 23.5, 24.5, 1.5, 1.5, 'o'); rect(g, 23, 26, 24, 27, 'b'); rect(g, 22, 28, 25, 28, 'o'); put(g, 23, 24, 'q');
+  neck(g, 'S', 's');
+  head(g, 'S', 's', { rx: 7.2, ry: 8, cy: 14 });
+  // messy sandy hair
+  ell(g, 15.5, 9, 8.6, 5.5, 'o', (x, y) => y <= 11);
+  poly(g, [[8, 10], [6, 5], [11, 7]], 'o');
+  poly(g, [[11, 6], [12, 1], [16, 5]], 'o');
+  poly(g, [[15, 5], [19, 0], [21, 6]], 'o');
+  poly(g, [[20, 6], [26, 4], [24, 11]], 'o');
+  poly(g, [[8, 10], [24, 10], [22, 13], [19, 11], [17, 13], [14, 11], [11, 13], [9, 12]], 'o');
+  ell(g, 22, 9, 4, 5, 'b', isC('o'));
+  for (const [x, y] of [[12, 3], [13, 4], [14, 5], [18, 2], [10, 7]]) put(g, x, y, 'q');
+  face(g, { eyeY: 14, brow: 'b', browDy: 0, mouthC: 'R', pupil: 'n', frown: true });
+  // flushed red cheeks and freckles
+  for (const [x, y] of [[10, 18], [11, 18], [10, 19], [21, 18], [22, 18], [22, 19]]) put(g, x, y, 'A');
+  for (const [x, y] of [[12, 17], [14, 18], [18, 18], [20, 17]]) put(g, x, y, 'b');
+  return finish(g);
+})();
+
 // ---------- ELDER ----------
 PORTRAITS.elder = (() => {
   const g = P();

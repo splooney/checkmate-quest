@@ -125,8 +125,8 @@ const HEADS = {
   },
   visor: {
     down: [
-      '.......OO.......',
       '......OMMO......',
+      '......OMmO......',
       '.....OMMmmO.....',
       '....OZXXXXxO....',
       '...OZXXXXXXxO...',
@@ -137,8 +137,8 @@ const HEADS = {
       '....OXYYYxxO....',
     ],
     up: [
-      '.......OO.......',
       '......OMMO......',
+      '......OMmO......',
       '.....OMMmmO.....',
       '....OZXXXXxO....',
       '...OZXXXXXXxO...',
@@ -149,8 +149,8 @@ const HEADS = {
       '....OxxxxxxO....',
     ],
     left: [
-      '......OO........',
       '.....OMMO.......',
+      '.....OMmO.......',
       '....OMMmmO......',
       '....OZXXXXxO....',
       '...OZXXXXXXxO...',

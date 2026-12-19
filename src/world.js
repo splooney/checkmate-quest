@@ -124,7 +124,7 @@
           talk2: ['Pip took the Pawn Mask from my cellar. The old champions wore it. It lends you a champion\'s moves, but only while you are trying to prove something. The moment you play for fun, it goes quiet.',
             'I am not angry with him. He wanted what you have, Corbin: someone who believes in him.', 'Thank you for being kind to him out there.'] },
         { id: 'pip', sprite: 'kid', x: 16, y: 8, dir: 'left', wander: 1, name: 'Pip', hideIf: 'wk_reveal',
-          trainer: T({ name: 'Pip', title: 'Village kid', portrait: 'pawn_grunt', elo: 400, reward: 25, sight: 3,
+          trainer: T({ name: 'Pip', title: 'Village kid', portrait: 'pip', elo: 400, reward: 25, sight: 3,
             intro: ['Hey! I just learned chess. Play me!'], win: ['Aww. You are really good.'], lose: ['I won! I WON!'] }),
           talk: ['One day I will beat the Black King myself.', 'Pip chews on the top of a little wooden pawn. "What? It helps me think."', 'Everybody keeps saying Corbin this, Corbin that. It is not fair.'],
           talk2: ['Elder Rowan says I can keep the Pawn Mask if I stop being so grumpy in it.', 'I am training so I can help you next time. Watch me!'] },
