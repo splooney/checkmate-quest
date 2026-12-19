@@ -70,7 +70,7 @@ async function recordsBoard() {
   const all = Object.values(WD.MAPS).flatMap((m) => m.npcs || []).filter((n) => n.trainer), beat = all.filter((n) => S.flags['t:' + n.id]);
   const riddles = Object.values(WD.MAPS).flatMap((m) => (m.objs || []).filter((o) => o.type === 'riddle')), solved = riddles.filter((o) => S.flags['r:' + o.id]);
   const cats = all.filter((n) => n.trainer.joey);
-  await say([`KIT'S RECORDS. Kit's rating now: ${S.elo}. Best ever: ${Math.max(S.best.elo, S.elo)}.`, `Joey's rating now: ${S.joeyElo}. Best ever: ${Math.max(S.best.joeyElo, S.joeyElo)}.`,
+  await say([`CORBIN'S RECORDS. Corbin's rating now: ${S.elo}. Best ever: ${Math.max(S.best.elo, S.elo)}.`, `Joey's rating now: ${S.joeyElo}. Best ever: ${Math.max(S.best.joeyElo, S.joeyElo)}.`,
     `Battles won: ${S.wins}. Lost: ${S.losses}. Opponents beaten: ${beat.length} of ${all.length}.`,
     `Crown shards: ${S.crowns} of ${WD.CROWNS_NEEDED}. Rival cats beaten: ${cats.filter((n) => S.flags['t:' + n.id]).length} of ${cats.length}.`,
     `Riddle stones solved: ${solved.length} of ${riddles.length}. Joey's costumes: ${S.costumes.length} of ${Object.keys(WD.COSTUMES).length}. Coins: ${S.coins}.`]);
@@ -235,7 +235,7 @@ function loadMap(id, x, y, dir) {
   map = WD.MAPS[id]; S.map = id; amb = [];
   P = { x, y, px: x * TS, py: y * TS, dir: dir || 'down', moving: false, f: 0, sprite: 'hero' };
   J = S.joey ? { x, y, px: x * TS, py: y * TS, dir: dir || 'down', moving: false, f: 0, sprite: 'joey', joey: 1 } : null;
-  npcs = (map.npcs || []).map((d) => {
+  npcs = (map.npcs || []).filter((d) => (!d.showIf || S.flags[d.showIf]) && !(d.hideIf && S.flags[d.hideIf])).map((d) => {
     const pos = d.after && moved(d) ? d.after : d;
     return { d, x: pos.x, y: pos.y, hx: pos.x, hy: pos.y, px: pos.x * TS, py: pos.y * TS, dir: moved(d) ? 'down' : d.dir, moving: false, f: 0, sprite: d.sprite,
       timer: 60 + Math.random() * 120 | 0, talkI: 0 };
@@ -257,7 +257,7 @@ function updHud() {
   setKeys();
   const h = $('#hud'); h.classList.toggle('hide', mode === 'title'); $('#menuBtn').classList.toggle('hide', mode === 'title');
   $('#hudCrown').innerHTML = `<img alt="" src="${imgURL(uiImg('crown'), 'crown')}">${S.crowns}/${WD.CROWNS_NEEDED}`;
-  $('#hudElo').textContent = `Kit ${S.elo}` + (S.joey ? `  Joey ${S.joeyElo}` : '');
+  $('#hudElo').textContent = `Corbin ${S.elo}` + (S.joey ? `  Joey ${S.joeyElo}` : '');
   $('#hudCoin').innerHTML = `<img alt="" src="${imgURL(uiImg('coin'), 'coin')}">${S.coins}`;
 }
 
@@ -269,7 +269,7 @@ function startStep(e, dir) {
   if (!free(nx, ny, e)) return false;
   e.moving = true; e.tx = nx; e.ty = ny; e.f ^= 1;
   if (e === P && e.f) dustAt(e);
-  if (e === P && J && !J.moving && (J.x !== e.x || J.y !== e.y || true)) { // Joey trots to where Kit just was
+  if (e === P && J && !J.moving && (J.x !== e.x || J.y !== e.y || true)) { // Joey trots to where Corbin just was
     if (J.x !== e.x || J.y !== e.y) { J.dir = e.x > J.x ? 'right' : e.x < J.x ? 'left' : e.y > J.y ? 'down' : 'up'; J.tx = e.x; J.ty = e.y; J.moving = true; }
   }
   return true;
@@ -430,6 +430,7 @@ function give(g) { for (const k of Object.keys(ITEM_NAMES)) S.items[k] = (S.item
 async function talk(n) {
   const d = n.d; n.dir = opp[P.dir];
   if (d.trainer && !beaten(d)) { await challenge(n); return; }
+  if (d.scene && !S.flags['s:' + d.scene]) { S.flags['s:' + d.scene] = 1; await SCENES[d.scene](n); save(); return; }
   if (d.gate) {
     if (S.flags['g:' + d.id]) { await say(d.gate.pass, d.name); return; }
     if (S.crowns >= d.gate.need) {
@@ -440,7 +441,7 @@ async function talk(n) {
   }
   if (d.gift && !S.flags['gift:' + d.id]) {
     await say(d.giftText, d.name); give(d.gift); S.flags['gift:' + d.id] = 1; AU.sfx('item');
-    await say(`Kit received ${itemText(d.gift)}!`); save(); return;
+    await say(`Corbin received ${itemText(d.gift)}!`); save(); return;
   }
   if (d.heal) {
     const r = await ask('Rest a while? Your progress will be saved.', d.name);
@@ -449,7 +450,7 @@ async function talk(n) {
     return;
   }
   if (d.shop) { await shop(d); return; }
-  const t = d.talk || []; if (!t.length) return;
+  const t = (S.flags.wk_reveal && d.talk2) || d.talk || []; if (!t.length) return;
   await say(t[n.talkI++ % t.length], d.name);
 }
 async function shop(d) {
@@ -473,7 +474,7 @@ async function useObj(o) {
     AU.sfx('select');
     const t = d && d.trainer;
     await say([o.of === 'elder' ? `It is ${o.what}, against ${nm}.` : `It is ${o.what} ${nm}${t && t.title ? ', ' + t.title : ''}.`,
-      tr ? `${t && t.joey ? 'Joey' : 'Kit'} won it with a rating of ${tr.elo}, on ${(WD.DIFFICULTY.find((q) => q.key === tr.diff) || { name: '?' }).name} difficulty.` : 'It shines proudly.']);
+      tr ? `${t && t.joey ? 'Joey' : 'Corbin'} won it with a rating of ${tr.elo}, on ${(WD.DIFFICULTY.find((q) => q.key === tr.diff) || { name: '?' }).name} difficulty.` : 'It shines proudly.']);
     return;
   }
   if (o.type === 'records') { await recordsBoard(); return; }
@@ -481,7 +482,7 @@ async function useObj(o) {
   if (o.type === 'chest') {
     if (S.flags['c:' + o.id]) { await say('The chest is empty.'); return; }
     S.flags['c:' + o.id] = 1; AU.sfx('item'); give(o.give); save();
-    await say(`Kit opened the chest and found ${itemText(o.give)}!`); return;
+    await say(`Corbin opened the chest and found ${itemText(o.give)}!`); return;
   }
   if (o.type === 'riddle') {
     const pz = (window.PUZZLES || [])[o.puzzle];
@@ -491,7 +492,7 @@ async function useObj(o) {
     if (r !== 0) return;
     const res = await battle({ puzzle: pz, name: 'Riddle stone', title: `${pz.theme} - rated ${pz.rating}`, portrait: 'pawn_grunt' }, 'riddle');
     if (res === 'win') {
-      if (!S.flags['r:' + o.id]) { S.flags['r:' + o.id] = 1; S.coins += o.reward; AU.sfx('coin'); updHud(); save(); await say(`The stone rumbles. Kit found ${o.reward} coins!`); }
+      if (!S.flags['r:' + o.id]) { S.flags['r:' + o.id] = 1; S.coins += o.reward; AU.sfx('coin'); updHud(); save(); await say(`The stone rumbles. Corbin found ${o.reward} coins!`); }
       else await say('Solved again. The stone hums approvingly.');
     } else await say('The stone waits patiently for another try.');
   }
@@ -539,14 +540,43 @@ async function spotted(n, dist) {
   P.dir = opp[n.dir];
   await challenge(n);
 }
+// ---- story scenes
+const SCENES = {
+  async pip_gate() {
+    AU.music('danger');
+    await say(['Corbin! You made it!', 'The throne room is straight ahead, past the guards. I will keep the gate behind you.', 'Do not stop. And Corbin... I believe in you. For real this time.'], 'Pip');
+  }
+};
+// the unmasking, after the third duel with the White Knight
+async function wkReveal() {
+  AU.music('sad');
+  for (const [who, lines] of WD.WK.reveal) await say(lines, who);
+  S.flags.wk_reveal = 1; give({ scroll: 1 }); AU.sfx('item');
+  await say(`Corbin received ${itemText({ scroll: 1 })}!`); save();
+}
+// each opponent keeps one fight theme; guardians and bosses have their own
+const THEME_TUNES = { village: ['battle', 'battle2'], woods: ['battle2', 'battle'], harbor: ['battle2', 'battle3'], snow: ['battle3', 'battle'], castle: ['battle3', 'battle2'] };
+const BOSS_TUNES = { thornwick: 'boss_thorn', brine: 'boss_brine', glacia: 'boss_glacia' };
+function tuneFor(d, t) {
+  if (t.final) return 'final';
+  if (t.wk) return 'boss';
+  if (t.boss) return BOSS_TUNES[d.id] || 'boss';
+  if (t.joey) return 'rival';
+  const list = THEME_TUNES[map.theme] || THEME_TUNES.village;
+  let h = 0; for (const ch of d.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return list[h % list.length];
+}
 async function challenge(n) {
   const d = n.d, t = d.trainer;
-  const tune = t.final ? 'final' : t.boss ? 'boss' : t.joey ? 'rival' : 'battle';
-  if (t.boss) AU.music(tune);
-  await say(t.intro, t.name);
+  const wk = t.wk ? ['wk1', 'wk2', 'wk3'].filter((k) => S.flags['t:' + k]).length : -1; // White Knight duels already won
+  const tune = tuneFor(d, t);
+  if (t.cue) AU.music(t.cue); else if (t.boss) AU.music(tune);
+  let intro = t.wk ? WD.WK.intros[wk] : t.intro;
+  if (t.final && S.flags.wk_reveal) intro = intro.slice(0, 2).concat(WD.WK.vorlund, intro.slice(2));
+  await say(intro, t.name);
   const res = await battle(t, tune);
   // rating update, like an online chess account (K = 32)
-  const rk = t.joey ? 'joeyElo' : 'elo', who = t.joey ? 'Joey' : 'Kit';
+  const rk = t.joey ? 'joeyElo' : 'elo', who = t.joey ? 'Joey' : 'Corbin';
   const before = S[rk], expect = 1 / (1 + Math.pow(10, (effElo(t.elo) - S[rk]) / 400));
   S[rk] = Math.max(100, Math.round(S[rk] + (t.joey ? 64 : 32) * ((res === 'win' ? 1 : res === 'lose' ? 0 : 0.5) - expect)));
   const dElo = S[rk] - before, eloLine = `${who}'s rating: ${before} -> ${S[rk]} (${dElo >= 0 ? '+' : ''}${dElo}).`;
@@ -554,20 +584,21 @@ async function challenge(n) {
     S.flags['t:' + d.id] = 1; S.wins++;
     if (!S.trophies[d.id]) S.trophies[d.id] = { elo: before, diff: S.diff };
     S.best[rk] = Math.max(S.best[rk] || 0, S[rk]);
-    await say(t.win, t.name);
+    await say(t.wk ? WD.WK.wins[wk] : t.win, t.name);
     give(Object.assign({ coins: t.reward }, t.prize || {})); AU.sfx('coin');
-    await say([`${t.prize ? `Joey won ${itemText(Object.assign({ coins: t.reward }, t.prize))}!` : `Kit won ${t.reward} coins!`}`, eloLine]);
+    await say([`${t.prize ? `Joey won ${itemText(Object.assign({ coins: t.reward }, t.prize))}!` : `Corbin won ${t.reward} coins!`}`, eloLine]);
     if (t.costume && !S.costumes.includes(t.costume)) {
       const C = WD.COSTUMES[t.costume]; S.costumes.push(t.costume); joeyHeart = frame + 120; AU.sfx('item');
       const r = await ask(`Joey won a costume: the ${C.name}! ${C.line} Put it on him now?`, null);
       if (r === 0) { S.costume = t.costume; await say(`Joey wears the ${C.name} proudly. Mrrp!`); }
-      else await say('Kit hangs it in the wardrobe in the trophy room at home.');
+      else await say('Corbin hangs it in the wardrobe in the trophy room at home.');
     }
     if (t.boss && !t.final) {
       S.crowns++; updHud(); AU.music('crown');
-      await say(`Kit received a Crown Shard! (${S.crowns} of ${WD.CROWNS_NEEDED})`);
+      await say(`Corbin received a Crown Shard! (${S.crowns} of ${WD.CROWNS_NEEDED})`);
     }
-    if (d.after) { await npcWalkTo(n, d.after.x, d.after.y); n.dir = 'down'; }
+    if (t.wk && wk === 2) { await wkReveal(); npcs = npcs.filter((q) => q !== n); }
+    else if (d.after) { await npcWalkTo(n, d.after.x, d.after.y); n.dir = 'down'; }
     save();
     if (t.final) await ending();
   } else if (res === 'lose') {
@@ -576,7 +607,7 @@ async function challenge(n) {
     await say(eloLine);
     const lost = Math.floor(S.coins * 0.1);
     S.coins -= lost; updHud();
-    await say(`Kit retreats to regroup${lost ? `, dropping ${lost} coins` : ''}...`);
+    await say(`Corbin retreats to regroup${lost ? `, dropping ${lost} coins` : ''}...`);
     await fade(true);
     const e = S.entry; loadMap(e.map, e.x, e.y, e.dir); save(); render();
     await fade(false);
@@ -594,7 +625,7 @@ async function openMenu() {
   AU.sfx('select');
   for (;;) {
     const r = await menu([
-      { label: 'Status', note: `Kit ${S.elo}, Joey ${S.joeyElo}. Crowns ${S.crowns}/${WD.CROWNS_NEEDED}. Wins ${S.wins}, losses ${S.losses}.` },
+      { label: 'Status', note: `Corbin ${S.elo}, Joey ${S.joeyElo}. Crowns ${S.crowns}/${WD.CROWNS_NEEDED}. Wins ${S.wins}, losses ${S.losses}.` },
       { label: 'Items', note: `Owl x${S.items.owl}, Undo x${S.items.scroll}, Fish x${S.items.fish}, Yarn x${S.items.yarn}, Ninth Life x${S.items.life}. Coins ${S.coins}.` },
       { label: "Joey's costume", note: S.costume ? `Wearing the ${WD.COSTUMES[S.costume].name}.` : `${S.costumes.length} of ${Object.keys(WD.COSTUMES).length} costumes won.`, disabled: !S.joey },
       { label: AU.muted ? 'Sound: off' : 'Sound: on', note: 'All music and sound effects.' },
@@ -604,7 +635,7 @@ async function openMenu() {
       { label: 'Save', note: 'Saves in this browser.' },
       { label: 'Close' }
     ], { top: true });
-    if (r === 0) await say([`Kit's rating: ${S.elo}. Joey's rating: ${S.joeyElo}. Ratings go up when you win and down when you lose; Joey's moves twice as fast.`, `Kit, hero of Pawnbrook. Crown shards: ${S.crowns} of ${WD.CROWNS_NEEDED}.`, `Battles won: ${S.wins}. Lost: ${S.losses}. Coins: ${S.coins}.`,
+    if (r === 0) await say([`Corbin's rating: ${S.elo}. Joey's rating: ${S.joeyElo}. Ratings go up when you win and down when you lose; Joey's moves twice as fast.`, `Corbin, hero of Pawnbrook. Crown shards: ${S.crowns} of ${WD.CROWNS_NEEDED}.`, `Battles won: ${S.wins}. Lost: ${S.losses}. Coins: ${S.coins}.`,
       S.crowns < 1 ? 'Next: Thornwick in Bramblewood, east of the meadows.' : S.crowns < 2 ? 'Next: Captain Brine at Brinehaven, north of the meadows.' : S.crowns < 3 ? 'Next: Glacia atop Frostpeak, west of the meadows.' : 'Next: King Vorlund, in the castle beyond Frostpeak.']);
     else if (r === 1) await say([`Owl Feather x${S.items.owl}: in battle, the owl shows you a strong move.`, `Undo Scroll x${S.items.scroll}: in battle, takes back your last move.`,
       `Joey's tricks (tap the Joey button in battle). Joey's stare: free once per battle, he stares at the best move.`,
@@ -908,6 +939,11 @@ function materialCp() { // material balance from the player's side, in centipawn
 function hpFrom(cp) { const s = 1 / (1 + Math.exp(-cp / 380)); return [Math.min(100, 200 * s), Math.min(100, 200 * (1 - s))]; }
 function setHp(me, op) {
   B.hp = [me, op];
+  if (B.def && B.def.final && !B.phase2 && !B.over && op < 38) { // the Black King makes a last stand
+    B.phase2 = 1; AU.music('final2'); shakeBoard();
+    for (const l of WD.WK.phase2) log(l, 'o');
+    if (S.flags.wk_reveal) { S.items.scroll++; log(WD.WK.phase2pip, 'g'); AU.sfx('item'); updCaps(); }
+  }
   const col = (v) => v > 50 ? '#5fd068' : v > 22 ? '#f5c542' : '#e8453c';
   const a = $('#meHp'), b = $('#oppHp'); a.style.width = me + '%'; a.style.backgroundColor = col(me); b.style.width = op + '%'; b.style.backgroundColor = col(op);
   $('#meHpT').style.width = me + '%'; $('#oppHpT').style.width = op + '%';
@@ -977,7 +1013,7 @@ function battle(def, music) {
     AU.music(pz ? 'riddle' : music);
     $('#oppName').textContent = def.name + (def.elo != null ? ` (${effElo(def.elo)})` : '');
     $('#oppTitle').textContent = def.title || '';
-    $('#meName').textContent = pz ? 'Kit' : def.joey ? `Joey (${S.joeyElo})` : `Kit (${S.elo})`;
+    $('#meName').textContent = pz ? 'Corbin' : def.joey ? `Joey (${S.joeyElo})` : `Corbin (${S.elo})`;
     $('#meTitle').textContent = pz ? 'Puzzle solver' : def.joey ? `Joey's battle, ${pc === 'w' ? 'white' : 'black'}` : `Playing ${pc === 'w' ? 'white' : 'black'}`;
     drawPort($('#oppPort'), def.portrait); drawPort($('#mePort'), def.joey ? 'joey' : 'hero');
     const jp = $('#joeyPort'); jp.classList.toggle('hide', !S.joey || !!pz || !!def.joey); if (S.joey && SP.portraits.joey) drawPort(jp, 'joey');
@@ -987,14 +1023,14 @@ function battle(def, music) {
     setHp(100, 100); updCaps(); drawBoard();
     if (await load3D()) start3D();
     if (pz) log(`${pc === 'w' ? 'White' : 'Black'} to move. ${pz.theme}.`, 'g');
-    else if (def.joey) log(`${def.name} challenges Joey! Kit cheers from the side. You move for Joey.`, 'g');
+    else if (def.joey) log(`${def.name} challenges Joey! Corbin cheers from the side. You move for Joey.`, 'g');
     else log(`${def.name} wants to play! ${pc === 'w' ? 'You have white.' : `${def.name} has white.`}`, 'g');
     if (game.turn() !== pc) engineTurn();
   });
 }
 async function endBattle(result, reason) {
   B.over = true; B.busy = true; B.targets = []; B.sel = null; B.hint = null; updCaps(); drawBoard();
-  AU.music(result === 'win' ? 'victory' : result === 'lose' ? 'defeat' : null);
+  AU.music(result === 'win' ? (B.def.boss && !B.def.final ? 'boss_victory' : 'victory') : result === 'lose' ? 'defeat' : null);
   if (result !== 'win' && result !== 'lose') AU.sfx('select');
   if (result === 'win') { setHp(B.hp[0], 0); confetti(); } else if (result === 'lose') setHp(0, B.hp[1]);
   const bn = $('#banner');
@@ -1250,7 +1286,7 @@ async function engineTurn() {
   updCaps(); drawBoard();
   if (B.joeyAuto > 0) joeyAutoTurn();
 }
-// Tag in Joey: he plays Kit's next few moves himself, a bit stronger than the opponent
+// Tag in Joey: he plays Corbin's next few moves himself, a bit stronger than the opponent
 async function joeyAutoTurn() {
   if (!B || B.over) return;
   B.busy = true; updCaps();
@@ -1265,7 +1301,7 @@ async function joeyAutoTurn() {
   if (!m) { const ms = g.moves(); if (!ms.length) { B.busy = false; checkOver(); return; } m = g.move(ms[0]); }
   B.anim = { from: m.from, to: m.to, piece: m.color + (m.promotion || m.piece), t0: performance.now(), dur: 220 };
   B.joeyAuto--;
-  log(`Joey plays ${m.san}! ${B.joeyAuto ? '' : 'He hops off the board and hands it back to Kit.'}`.trim(), 'g');
+  log(`Joey plays ${m.san}! ${B.joeyAuto ? '' : 'He hops off the board and hands it back to Corbin.'}`.trim(), 'g');
   afterMoveFx(m, true);
   B.busy = false;
   if (checkOver()) return;
@@ -1341,7 +1377,7 @@ function fenFrom(arr, turn, castling, half, full) {
   return `${rows.join('/')} ${turn} ${cs || '-'} - ${half} ${full}`;
 }
 function tryFen(fen) { try { const g = new Chess(fen); return g.fen ? g : null; } catch (e) { return null; } }
-// Position after a trick. passTurn: the trick counts as Kit's move.
+// Position after a trick. passTurn: the trick counts as Corbin's move.
 function trickFen(mutate, passTurn) {
   const f = B.game.fen().split(' '), arr = B.game.board().map((p) => (p ? { type: p.type, color: p.color } : null));
   mutate(arr);
@@ -1466,7 +1502,8 @@ const battleKeys = (k) => { if (mode === 'battle' && B && !pressHook && k === 'b
 async function ending() {
   AU.music('ending');
   await say(['The Black King topples. A deep chime rolls across Rankfall...', 'Tick. Tock. Every clock in the kingdom starts again.',
-    'Mom\'s bread finishes baking. Pip claims he helped. Elder Rowan smiles.', 'Kit, hero of Pawnbrook, has restored the crown of Rankfall!']);
+    'Mom\'s bread finishes baking. Pip claims he helped. Elder Rowan smiles.', 'Corbin, hero of Pawnbrook, has restored the crown of Rankfall!']);
+  if (S.flags.wk_reveal) await say(WD.WK.ending);
   S.done = 1; save();
   await say([`Battles won: ${S.wins}. Battles lost: ${S.losses}. Coins: ${S.coins}.`, 'THE END. Thank you for playing Checkmate Quest!', 'You can keep exploring and rematch the riddle stones.']);
 }
@@ -1496,7 +1533,7 @@ function startGame(st, diff) {
   for (const id of ['ginger', 'sardine', 'snowpaw', 'mittens']) { const d = findDef(id), c = d && d.trainer.costume; if (c && S.flags['t:' + id] && !S.costumes.includes(c)) S.costumes.push(c); }
   $('#title').classList.add('hide'); mode = 'walk'; load3D();
   loadMap(S.map, S.x, S.y, S.dir); render(); screen.focus();
-  if (!st) runScript(async () => { await waitF(20); await say(['Kit! Kit, wake up! Come and talk to me.'], 'Mom'); });
+  if (!st) runScript(async () => { await waitF(20); await say(['Corbin! Corbin, wake up! Come and talk to me.'], 'Mom'); });
   else if (!S.joey) runScript(async () => {
     S.joey = 1; J = { x: P.x, y: P.y, px: P.px, py: P.py, dir: P.dir, moving: false, f: 0, sprite: 'joey', joey: 1 };
     give({ fish: 1, yarn: 1, life: 1 }); save(); joeyHeart = frame + 90; AU.sfx('item');
@@ -1535,7 +1572,7 @@ const titleHook = (k) => {
 };
 
 // read-only peek for automated tests
-window.__cq = { get battle() { return B; }, get on3D() { return on3D(); }, sq3d: (sq) => on3D() ? Board3D.sqClient(sq) : null, get state() { return S; }, get mode() { return mode; }, get map() { return S && S.map; },
+window.__cq = { get npcNames() { return npcs.map((q) => q.d.name); }, get music() { return AU._state ? AU._state().wanted : null; }, get battle() { return B; }, get on3D() { return on3D(); }, sq3d: (sq) => on3D() ? Board3D.sqClient(sq) : null, get state() { return S; }, get mode() { return mode; }, get map() { return S && S.map; },
   get amb() { return amb.length; },
   _gim() { if (B && B.gim) B.gim.force = true; },
   _battle(id, fen, pre) { const d = findDef(id); runScript(() => battle(d.trainer, 'battle'));

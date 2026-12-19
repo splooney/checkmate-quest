@@ -1,6 +1,6 @@
 # Checkmate Quest
 
-A retro 16-bit overworld RPG where every fight is a chess game, with Joey the cat as sidekick.
+A retro 16-bit overworld RPG where every fight is a chess game. The hero is Corbin, a 14-year-old, with Joey the cat as sidekick. A masked White Knight (secretly Pip, the village kid wearing Elder Rowan's Pawn Mask) duels Corbin before each shard-keeper; the reveal happens after the third duel and changes the castle (Pip appears at the gate, Vorlund has extra lines, Pip helps in the final battle).
 It's a static web app (PWA) hosted on GitHub Pages.
 
 ## Agent teams

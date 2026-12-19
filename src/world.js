@@ -29,7 +29,7 @@
 
   const MAPS = {
     home: {
-      name: "Kit's house", music: 'village', theme: 'village',
+      name: "Corbin's house", music: 'home', theme: 'village',
       rows: room([
         '#t######t#',
         '#________#',
@@ -42,7 +42,7 @@
       warps: [{ x: 4, y: 6, to: 'village', tx: 4, ty: 5, dir: 'down' }, { x: 9, y: 4, to: 'trophy', tx: 1, ty: 3, dir: 'right' }],
       npcs: [
         { id: 'mom', sprite: 'mom', x: 6, y: 2, dir: 'down', name: 'Mom', gift: { owl: 2, scroll: 2, coins: 50, fish: 1, yarn: 1, life: 1 },
-          giftText: ['Kit! You are up at last.', 'The Black King Vorlund has stolen the crown of Rankfall and frozen every clock in the land.',
+          giftText: ['Corbin! You are up at last.', 'The Black King Vorlund has stolen the crown of Rankfall and frozen every clock in the land.',
             'Folk say only a true checkmate can break his spell. Three shard-keepers guard the way to his castle.',
             'Take these: two Owl Feathers to show you a good move, two Undo Scrolls to take one back, and 50 coins.',
             'And take Joey with you. That big fluffy furball would follow you anyway.',
@@ -53,7 +53,7 @@
     },
 
     trophy: {
-      name: 'Trophy room', music: 'village', theme: 'village',
+      name: 'Trophy room', music: 'trophy', theme: 'village',
       rows: room([
         '#t########t#',
         '#__________#',
@@ -66,7 +66,7 @@
       warps: [{ x: 0, y: 3, to: 'home', tx: 8, ty: 4, dir: 'left' }],
       npcs: [],
       objs: [
-        { type: 'trophy', id: 'tr_elder', of: 'elder', tile: 'trophy_gold', x: 2, y: 1, what: 'a gold cup for Kit\'s very first win' },
+        { type: 'trophy', id: 'tr_elder', of: 'elder', tile: 'trophy_gold', x: 2, y: 1, what: 'a gold cup for Corbin\'s very first win' },
         { type: 'trophy', id: 'tr_thornwick', of: 'thornwick', tile: 'shard', x: 3, y: 1, what: 'the Crown Shard won from' },
         { type: 'trophy', id: 'tr_brine', of: 'brine', tile: 'shard', x: 4, y: 1, what: 'the Crown Shard won from' },
         { type: 'trophy', id: 'tr_glacia', of: 'glacia', tile: 'shard', x: 5, y: 1, what: 'the Crown Shard won from' },
@@ -114,19 +114,23 @@
       npcs: [
         { id: 'elder', sprite: 'elder', x: 12, y: 1, dir: 'down', name: 'Elder Rowan', after: { x: 11, y: 1 },
           trainer: T({ name: 'Elder Rowan', title: 'Village elder', portrait: 'elder', elo: 250, reward: 20,
-            intro: ['Ah, Kit. Before you leave Pawnbrook, show me you know how the pieces move.',
+            intro: ['Ah, Corbin. Before you leave Pawnbrook, show me you know how the pieces move.',
               'Drag a piece, or tap it and then tap where it should go. Owl Feathers show a good move; Undo Scrolls take one back.',
               'Every battle in this land is a game of chess. Your heart bar falls when your position does. Checkmate wins.'],
-            win: ['Splendid! The road north is open to you.', 'Three shard-keepers: Thornwick in the woods east, Captain Brine at the harbor north, Glacia on Frostpeak west.'],
+            win: ['Splendid! The road north is open to you.', 'Three shard-keepers: Thornwick in the woods east, Captain Brine at the harbor north, Glacia on Frostpeak west.',
+              'And Corbin... travellers whisper of a masked knight in white armour on the roads. Strong, and in a hurry. I do not know whose side they are on.'],
             lose: ['Do not fret. Even grandmasters lose. Try again.'] }),
-          talk: ['Thornwick lives in Bramblewood to the east. Start there.', 'Riddle stones hold chess puzzles. Solve them for coins.'] },
+          talk: ['Thornwick lives in Bramblewood to the east. Start there.', 'Riddle stones hold chess puzzles. Solve them for coins.'],
+          talk2: ['Pip took the Pawn Mask from my cellar. The old champions wore it. It plays beautifully, but only for someone who is angry.',
+            'I am not angry with him. He wanted what you have, Corbin: someone who believes in him.', 'Thank you for being kind to him out there.'] },
         { id: 'pip', sprite: 'kid', x: 16, y: 8, dir: 'left', wander: 1, name: 'Pip',
           trainer: T({ name: 'Pip', title: 'Village kid', portrait: 'pawn_grunt', elo: 400, reward: 25, sight: 3,
             intro: ['Hey! I just learned chess. Play me!'], win: ['Aww. You are really good.'], lose: ['I won! I WON!'] }),
-          talk: ['One day I will beat the Black King myself.'] },
+          talk: ['One day I will beat the Black King myself.', 'Everybody keeps saying Corbin this, Corbin that. It is not fair.'],
+          talk2: ['Elder Rowan says I can keep the Pawn Mask if I stop being so grumpy in it.', 'I am training so I can help you next time. Watch me!'] },
         { id: 'ginger', sprite: 'cat_ginger', x: 22, y: 14, dir: 'left', name: 'Ginger',
           trainer: T({ name: 'Ginger', title: 'Alley cat', portrait: 'cat_ginger', elo: 300, joey: 1, costume: 'bandana', reward: 30, prize: { fish: 1 },
-            intro: ['Ginger the alley cat ignores Kit completely and stares at Joey.', 'Mrrrow! This is MY street, fluffball. Chess for it!'],
+            intro: ['Ginger the alley cat ignores Corbin completely and stares at Joey.', 'Mrrrow! This is MY street, fluffball. Chess for it!'],
             win: ['Hmph. Fine. The street is yours, big guy.', 'Ginger drops a Fish Treat and stalks off, tail high.'], lose: ['Ginger yawns. Come back when you are less fluffy.'], quips: { hurt: ['Mrrow!', 'Hsss!', 'My whiskers!'], good: ['Purrfect.', 'Nyah nyah!', 'Got your mouse!'] } }),
           talk: ['Ginger washes a paw and pretends not to see you.'] },
         { id: 'farmwife', sprite: 'villager', x: 7, y: 13, dir: 'down', wander: 1, name: 'Bram',
@@ -135,7 +139,7 @@
     },
 
     shop: {
-      name: 'Item shop', music: 'village', theme: 'village',
+      name: 'Item shop', music: 'shop', theme: 'village',
       rows: room([
         '#t######t#',
         '#________#',
@@ -150,7 +154,7 @@
     },
 
     inn: {
-      name: 'Pawnbrook inn', music: 'village', theme: 'village',
+      name: 'Pawnbrook inn', music: 'inn', theme: 'village',
       rows: room([
         '#t######t#',
         '#________#',
@@ -275,7 +279,12 @@
             win: ['My roots... they loosen.', 'Take the shard. The harbor guard will let you pass now.'],
             lose: ['Grow wiser, sapling, and return.'],
             quips: { hurt: ['My lovely branch!', 'Thorns! That stung.'], good: ['Tangled you!', 'The forest takes its due.'] } }),
-          talk: ['The woods feel lighter without that shard. Go well.'] }
+          talk: ['The woods feel lighter without that shard. Go well.'] },
+        { id: 'wk1', sprite: 'white_knight', x: 3, y: 10, dir: 'left', name: 'The White Knight', hideIf: 'wk_reveal', after: { x: 3, y: 9 },
+          trainer: T({ name: 'The White Knight', title: 'Masked rival', portrait: 'white_knight', elo: 1100, reward: 80, sight: 3, wk: 1, cue: 'mystery',
+            intro: ['A figure in gleaming white armour blocks the path, face hidden behind a smooth white mask.'], win: ['Hmph.'], lose: ['Not yet, hero.'],
+            quips: { hurt: ['Impossible!', 'You are lucky.'], good: ['Too slow.', 'Keep up, hero.'] } }),
+          talk: ['The White Knight waits, arms folded, mask unreadable.'] }
       ]
     },
 
@@ -334,12 +343,17 @@
             win: ['Sunk... by a lubber.', 'Take the shard. Frostpeak is west of the meadows. Bring a coat.'],
             lose: ['Walk the plank, and come back when ye can swim!'],
             quips: { hurt: ['Me cannon!', 'Arr, a hole in the hull!'], good: ['Broadside!', 'Har har! Fire!'] } }),
-          talk: ['Fair winds, champion. Fair winds.'] }
+          talk: ['Fair winds, champion. Fair winds.'] },
+        { id: 'wk2', sprite: 'white_knight', x: 14, y: 13, dir: 'down', name: 'The White Knight', hideIf: 'wk_reveal', after: { x: 13, y: 13 },
+          trainer: T({ name: 'The White Knight', title: 'Masked rival', portrait: 'white_knight', elo: 1500, reward: 120, sight: 2, wk: 2, cue: 'mystery',
+            intro: ['A figure in gleaming white armour blocks the path, face hidden behind a smooth white mask.'], win: ['Hmph.'], lose: ['Not yet, hero.'],
+            quips: { hurt: ['Impossible!', 'You are lucky.'], good: ['Too slow.', 'Keep up, hero.'] } }),
+          talk: ['The White Knight waits, arms folded, mask unreadable.'] }
       ]
     },
 
     hinn: {
-      name: 'Brinehaven inn', music: 'harbor', theme: 'harbor',
+      name: 'Brinehaven inn', music: 'inn', theme: 'harbor',
       rows: room([
         '#t######t#',
         '#________#',
@@ -428,7 +442,12 @@
             win: ['Impossible... I feel... warm.', 'The last shard is yours. The castle lies beyond the summit, north.'],
             lose: ['Another statue for my garden.'],
             quips: { hurt: ['You chipped my ice!', 'Insolent!'], good: ['Freeze.', 'Winter always wins.'] } }),
-          talk: ['Go. End his reign. Spring has waited long enough.'] }
+          talk: ['Go. End his reign. Spring has waited long enough.'] },
+        { id: 'wk3', sprite: 'white_knight', x: 18, y: 14, dir: 'right', name: 'The White Knight', hideIf: 'wk_reveal', after: { x: 17, y: 14 },
+          trainer: T({ name: 'The White Knight', title: 'Masked rival', portrait: 'white_knight', elo: 1900, reward: 180, sight: 4, wk: 3, cue: 'mystery',
+            intro: ['A figure in gleaming white armour blocks the path, face hidden behind a smooth white mask.'], win: ['Hmph.'], lose: ['Not yet, hero.'],
+            quips: { hurt: ['Impossible!', 'You are lucky.'], good: ['Too slow.', 'Keep up, hero.'] } }),
+          talk: ['The White Knight waits, arms folded, mask unreadable.'] }
       ]
     },
 
@@ -457,6 +476,8 @@
         { type: 'riddle', x: 18, y: 9, id: 'r6', puzzle: 13, reward: 250 }
       ],
       npcs: [
+        { id: 'pip2', sprite: 'kid', x: 12, y: 13, dir: 'left', name: 'Pip', showIf: 'wk_reveal', scene: 'pip_gate',
+          talk: ['I will keep the gate. Go, Corbin!', 'Remember: the King cannot take a move back unless you take a big piece. Be careful with your queen!'] },
         { id: 'holt', sprite: 'guard', x: 10, y: 12, dir: 'down', name: 'Guard Holt',
           trainer: T({ name: 'Guard Holt', title: 'Castle guard', portrait: 'knight', elo: 2200, reward: 180, sight: 1,
             intro: ['Intruder! To the board!'], win: ['Alarm... alarm...'], lose: ['Out you go!'] }),
@@ -505,6 +526,31 @@
   const BASE_ELO = [250, 2600];
   const START = { map: 'home', x: 4, y: 4, dir: 'up' };
   const CROWNS_NEEDED = 3;
+  // The masked rival: three duels on the road, then the mask comes off (lines indexed by how many duels came before)
+  const WK = {
+    intros: [
+      ['A figure in gleaming white armour blocks the path, face hidden behind a smooth white mask.', 'I am the White Knight. The crown shards are mine to win.', 'So you are the one Elder Rowan sent? Prove you deserve to carry a shard.'],
+      ['The White Knight again, leaning on a post as if they had been waiting all day.', 'You are quicker than I expected, Corbin. But I have been practising.', 'One more game. Win, and I will stay out of your way. Lose, and the next shard is mine.'],
+      ['The White Knight stands alone in the snow, mask rimed with frost. This time there is no cape-swish, no joke.', 'Everyone sings about the hero Corbin. Well, I am not going to be left behind!', 'No more warm-ups. Show me everything.']
+    ],
+    wins: [
+      ['Hmph. Beginner\'s luck.', 'We will meet again, hero.', 'The White Knight strides away, cape swirling. A single white feather floats to the ground.'],
+      ['Tch! How do you DO that?', 'Next time I will not go easy.'],
+      ['...', 'The visor cracks down the middle.']
+    ],
+    reveal: [
+      [null, ['The mask splits in two and drops into the snow. Underneath is... Pip, the village kid, red-faced and out of breath.']],
+      ['Corbin', ['PIP?!']],
+      ['Pip', ['It is not fair! Everyone in Pawnbrook talks about the great hero Corbin. I wanted to be a hero too!', 'I found this Pawn Mask in Elder Rowan\'s cellar. It makes you play like a champion... as long as you are angry enough.']],
+      ['Corbin', ['Pip, I never wanted to leave you behind. Vorlund stopped every clock in Rankfall. Even your bread, Bram\'s bread. Everyone needs help.']],
+      ['Pip', ['...Okay. Okay! Heroes need a team, huh?', 'I will meet you at the castle gate. I will keep it open for you. And Corbin? Win.', 'Here. My lucky Undo Scroll. Do not lose it!']],
+      [null, ['Pip tucks the broken mask under his arm and jogs off up the mountain.']]
+    ],
+    vorlund: 'And the little knight in the mask who follows you? I let him. How touching. How futile.',
+    phase2: ['The Black King roars. The crown blazes with cold light.', '"THE CLOCKS WILL NEVER TURN AGAIN!"'],
+    phase2pip: 'A faint shout from far behind you: "Corbin! Catch!" An Undo Scroll slides across the floor to your feet.',
+    ending: ['In the castle courtyard, Pip hands the Pawn Mask back to Elder Rowan. "I do not need it anymore," he says. "Okay, I still want it a little."', 'Joey curls up on the throne. Nobody has the heart to move him.']
+  };
   // Joey's costumes, won from the rival cats (sprites: SPRITES.costumes[id])
   const COSTUMES = {
     bandana: { name: 'Red Bandana', from: 'Ginger', line: 'A red bandana with white dots. Very street-cat.' },
@@ -513,6 +559,6 @@
     crown: { name: 'Cat Crown', from: 'Lord Mittens', line: 'A gold crown with a red gem. All hail King Joey.' }
   };
 
-  globalThis.WORLD = { LEGEND, THEMES, MAPS, SHOP, START, CROWNS_NEEDED, COSTUMES, DIFFICULTY, BASE_ELO };
+  globalThis.WORLD = { LEGEND, THEMES, MAPS, SHOP, START, CROWNS_NEEDED, WK, COSTUMES, DIFFICULTY, BASE_ELO };
   if (typeof module !== 'undefined') module.exports = globalThis.WORLD;
 })();

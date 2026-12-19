@@ -6,7 +6,7 @@ challenge villagers, rangers, sailors and frost mages, beat three bosses for cro
 Opponents are rated like chess players (Elo). Pick a difficulty when you start (Beginner, Intermediate,
 Advanced, Expert, Grandmaster; change it any time from the menu) and every opponent's rating scales to match.
 Below about 900 opponents play like real beginners (`src/newbie.js`); above that the engine's depth and think
-time rise with rating. Kit has a rating too, updated after every game.
+time rise with rating. Corbin has a rating too, updated after every game.
 
 It is a static web app: plain HTML and JavaScript, no build step, no server code. It installs to a phone's home
 screen and works offline after the first visit.

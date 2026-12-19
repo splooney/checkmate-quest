@@ -75,34 +75,92 @@ function finish(g, extra) {
 
 const PORTRAITS = {};
 
-// ---------- HERO ----------
+// ---------- HERO (Corbin, 14: lanky, goggles on forehead, teal coat) ----------
 PORTRAITS.hero = (() => {
   const g = P();
-  shoulders(g, 'C', 'u');
-  rect(g, 15, 25, 16, 31, 'n'); // tunic lacing
+  // cape-free slim shoulders in a slightly oversized teal coat
+  poly(g, [[3, 32], [5, 27], [10, 24], [22, 24], [26, 27], [28, 32]], 't');
+  poly(g, [[20, 24], [22, 24], [26, 27], [28, 32], [21, 32]], '=', isC('t'));
+  // satchel strap across the chest
+  line(g, 7, 26, 24, 32, 'b'); line(g, 7, 27, 23, 32, 'b'); line(g, 8, 28, 20, 32, 'B', isC('b'));
+  // gold front trim
+  rect(g, 15, 26, 15, 31, 'F'); put(g, 16, 26, 'N');
+  // chess-knight pin on the left chest
+  put(g, 10, 28, 'w'); put(g, 11, 28, 'w'); put(g, 10, 29, 'w'); put(g, 11, 29, 'l'); put(g, 10, 30, 'l'); put(g, 11, 30, 'l'); put(g, 9, 29, 'g');
   neck(g, 'S', 's');
-  head(g, 'S', 's');
-  face(g, { brow: 'B', blush: true });
-  // hair: spiky brown cap
-  ell(g, 15.5, 8.5, 9, 5.5, 'b', (x, y) => y <= 10);
-  poly(g, [[7, 9], [9, 1], [12, 6]], 'b');
-  poly(g, [[11, 5], [15, 0], [17, 5]], 'b');
-  poly(g, [[16, 5], [21, 0], [22, 6]], 'b');
-  poly(g, [[20, 6], [26, 3], [24, 10]], 'b');
-  // bangs
-  poly(g, [[7, 9], [24, 9], [24, 15], [22, 11], [19, 12], [17, 10], [14, 12], [12, 10], [9, 13], [7, 15]], 'b');
-  // hair shading
-  ell(g, 24, 9, 4, 6, 'B', isC('b'));
-  poly(g, [[21, 1], [22, 6], [20, 6]], 'B', isC('b'));
-  poly(g, [[9, 3], [11, 5], [10, 7]], 'o', isC('b'));
-  put(g, 14, 3, 'o'); put(g, 15, 2, 'o'); put(g, 13, 5, 'o'); put(g, 12, 7, 'o');
-  for (const x of [10, 13, 16, 19, 22]) put(g, x, 10, 'B');
-  // red scarf
-  poly(g, [[8, 22], [24, 22], [25, 26], [7, 26]], 'r');
-  poly(g, [[18, 22], [24, 22], [25, 26], [18, 26]], 'R', isC('r'));
-  poly(g, [[8, 25], [12, 25], [11, 31], [6, 31]], 'r');
-  poly(g, [[10, 26], [12, 25], [11, 31], [10, 31]], 'R', isC('r'));
-  for (let x = 9; x < 17; x++) put(g, x, 23, x % 3 ? 'r' : 'p');
+  // cream scarf tucked under the high collar
+  poly(g, [[11, 22], [21, 22], [22, 25], [10, 25]], 'i');
+  poly(g, [[16, 22], [21, 22], [22, 25], [16, 25]], 'y', isC('i'));
+  // high collar flaps with gold edge
+  poly(g, [[7, 25], [10, 19], [13, 21], [13, 26]], 't');
+  poly(g, [[25, 25], [22, 19], [19, 21], [19, 26]], 't');
+  line(g, 10, 19, 13, 21, 'F'); line(g, 22, 19, 19, 21, 'F');
+  line(g, 7, 25, 13, 26, 'F'); line(g, 25, 25, 19, 26, 'F');
+  head(g, 'S', 's', { rx: 7, ry: 8.5, cy: 13.5 });
+  // hair: dark, messy, swept back
+  ell(g, 15.5, 8.5, 8.6, 6, 'B', (x, y) => y <= 10);
+  poly(g, [[7, 10], [5, 5], [10, 6]], 'B');
+  poly(g, [[11, 5], [13, -1], [17, 4]], 'B');
+  poly(g, [[16, 4], [22, 0], [23, 7]], 'B');
+  poly(g, [[21, 5], [28, 6], [24, 11]], 'B');
+  poly(g, [[22, 8], [27, 12], [23, 14]], 'B');
+  poly(g, [[8, 8], [6, 14], [8, 14]], 'B');
+  ell(g, 20, 6, 4, 4, 'z', isC('B'));
+  for (const [x, y] of [[12, 2], [13, 3], [14, 3], [11, 4]]) put(g, x, y, 'n');
+  // brass goggles pushed up onto the forehead, with a strap around the hair
+  rect(g, 6, 8, 25, 9, 'n');
+  for (const cx of [11.5, 19.5]) {
+    ell(g, cx, 8.5, 3.6, 3, 'N');
+    ell(g, cx, 8.5, 3, 2.4, 'F');
+    ell(g, cx, 8.5, 2.1, 1.6, 'c');
+    put(g, Math.floor(cx) - 1, 7, 'w'); put(g, Math.floor(cx), 7, 'w');
+    put(g, Math.floor(cx) + 1, 9, 'C');
+  }
+  rect(g, 15, 8, 16, 9, 'F');
+  // loose fringe over the forehead, under the goggles
+  poly(g, [[8, 11], [24, 11], [23, 12], [21, 12], [19, 13], [17, 12], [14, 12], [12, 12], [10, 13], [8, 13]], 'B');
+  face(g, { eyeY: 14, brow: 'B', browDy: -1, blush: true, glint: true });
+  // eyes: bright and large; a determined little smile
+  return finish(g);
+})();
+
+// ---------- WHITE KNIGHT (masked rival) ----------
+PORTRAITS.white_knight = (() => {
+  const g = P();
+  // flowing cape, pale blue lining, behind the shoulders
+  poly(g, [[0, 32], [2, 22], [8, 20], [24, 20], [30, 22], [32, 32]], 'w');
+  poly(g, [[0, 32], [2, 22], [6, 21], [8, 32]], 'c');
+  poly(g, [[26, 21], [30, 22], [32, 32], [24, 32]], 'c');
+  poly(g, [[0, 32], [2, 22], [3, 22], [5, 32]], 'C', isC('c'));
+  poly(g, [[28, 22], [30, 22], [32, 32], [29, 32]], 'C', isC('c'));
+  // slim silver plate shoulders
+  poly(g, [[6, 32], [7, 27], [10, 24], [22, 24], [25, 27], [26, 32]], 'w');
+  poly(g, [[20, 24], [22, 24], [25, 27], [26, 32], [20, 32]], 'l', isC('w'));
+  ell(g, 7, 26.5, 3.5, 2.6, 'l'); ell(g, 24.5, 26.5, 3.5, 2.6, 'g');
+  put(g, 6, 25, 'w'); put(g, 7, 25, 'w');
+  // gorget and breastplate ridge with blue tabard strip
+  rect(g, 14, 20, 17, 25, 'l'); rect(g, 17, 20, 17, 25, 'g');
+  rect(g, 15, 27, 16, 32, 'C'); rect(g, 16, 27, 16, 32, 'u');
+  // chess-knight crest on the chest
+  for (const [x, y] of [[15, 29], [16, 29], [14, 30], [15, 30]]) put(g, x, y, 'w');
+  // smooth helm: slim egg-shape, no face at all
+  ell(g, 15.5, 12.5, 7.4, 9.2, 'l', (x, y) => y < 22);
+  ell(g, 15, 12, 6.6, 8.4, 'w', isC('l'));
+  ell(g, 19.5, 14, 3.4, 7, 'l', isC('w'));
+  ell(g, 12, 8, 2, 3, 'w');
+  // silver brow rim and chin line
+  rect(g, 9, 9, 22, 9, 'g'); rect(g, 12, 20, 19, 20, 'g');
+  // two narrow dark eye slits
+  rect(g, 10, 13, 14, 14, 'k'); rect(g, 17, 13, 21, 14, 'k');
+  put(g, 11, 13, 'K'); put(g, 18, 13, 'K');
+  put(g, 12, 14, 'c'); put(g, 19, 14, 'c');
+  // subtle breath slits so the visor reads as a mask
+  for (const y of [17, 18]) { put(g, 15, y, 'g'); put(g, 16, y, 'g'); }
+  // horse-head crest and pale blue plume flowing back
+  poly(g, [[13, 6], [14, 1], [17, -2], [20, 1], [19, 5]], 'g');
+  poly(g, [[14, 5], [15, 1], [17, -1], [18, 1], [18, 5]], 'l');
+  poly(g, [[19, 1], [25, 3], [29, 9], [28, 14], [25, 9], [20, 5]], 'c');
+  poly(g, [[24, 5], [29, 9], [28, 14], [25, 9]], 'C', isC('c'));
   return finish(g);
 })();
 

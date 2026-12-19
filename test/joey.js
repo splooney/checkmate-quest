@@ -1,4 +1,4 @@
-// Browser test: Joey follows Kit, and Joey's battle tricks (pounce, cat leap, ninth life) work.
+// Browser test: Joey follows Corbin, and Joey's battle tricks (pounce, cat leap, ninth life) work.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
