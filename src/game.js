@@ -235,7 +235,7 @@ function loadMap(id, x, y, dir) {
   map = WD.MAPS[id]; S.map = id; amb = [];
   P = { x, y, px: x * TS, py: y * TS, dir: dir || 'down', moving: false, f: 0, sprite: 'hero' };
   J = S.joey ? { x, y, px: x * TS, py: y * TS, dir: dir || 'down', moving: false, f: 0, sprite: 'joey', joey: 1 } : null;
-  npcs = (map.npcs || []).filter((d) => (!d.showIf || S.flags[d.showIf]) && !(d.hideIf && S.flags[d.hideIf])).map((d) => {
+  npcs = (map.npcs || []).filter((d) => (!d.showIf || S.flags[d.showIf]) && !(d.hideIf && S.flags[d.hideIf] && !(d.backAfterEnd && S.done)) && !(S.flags.wk_reveal && d.sprite === 'white_knight')).map((d) => {
     const pos = d.after && moved(d) ? d.after : d;
     return { d, x: pos.x, y: pos.y, hx: pos.x, hy: pos.y, px: pos.x * TS, py: pos.y * TS, dir: moved(d) ? 'down' : d.dir, moving: false, f: 0, sprite: d.sprite,
       timer: 60 + Math.random() * 120 | 0, talkI: 0 };
@@ -1504,7 +1504,7 @@ const battleKeys = (k) => { if (mode === 'battle' && B && !pressHook && k === 'b
 async function ending() {
   AU.music('ending');
   await say(['The Black King topples. A deep chime rolls across Rankfall...', 'Tick. Tock. Every clock in the kingdom starts again.',
-    'Mom\'s bread finishes baking. Pip tells everyone he helped. For once, it is true. Elder Rowan smiles.', 'Corbin, hero of Pawnbrook, has restored the crown of Rankfall!']);
+    'Bram\'s bread finishes baking. Pip tells everyone he helped. For once, it is true. Elder Rowan smiles.', 'Corbin, hero of Pawnbrook, has restored the crown of Rankfall!']);
   if (S.flags.wk_reveal) await say(WD.WK.ending);
   S.done = 1; save();
   await say([`Battles won: ${S.wins}. Battles lost: ${S.losses}. Coins: ${S.coins}.`, 'THE END. Thank you for playing Checkmate Quest!', 'You can keep exploring and rematch the riddle stones.']);

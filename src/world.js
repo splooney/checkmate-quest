@@ -123,7 +123,7 @@
           talk: ['Thornwick lives in Bramblewood to the east. Start there.', 'Riddle stones hold chess puzzles. Solve them for coins.'],
           talk2: ['Pip took the Pawn Mask from my cellar. The old champions wore it. It lends you a champion\'s moves, but only while you are trying to prove something. The moment you play for fun, it goes quiet.',
             'I am not angry with him. He wanted what you have, Corbin: someone who believes in him.', 'Thank you for being kind to him out there.'] },
-        { id: 'pip', sprite: 'kid', x: 16, y: 8, dir: 'left', wander: 1, name: 'Pip', hideIf: 'wk_reveal',
+        { id: 'pip', sprite: 'kid', x: 16, y: 8, dir: 'left', wander: 1, name: 'Pip', hideIf: 'wk_reveal', backAfterEnd: 1,
           trainer: T({ name: 'Pip', title: 'Village kid', portrait: 'pip', elo: 400, reward: 25, sight: 3,
             intro: ['Hey! I just learned chess. Play me!'], win: ['Aww. You are really good.'], lose: ['I won! I WON!'] }),
           talk: ['One day I will beat the Black King myself.', 'Pip chews on the top of a little wooden pawn. "What? It helps me think."', 'Everybody keeps saying Corbin this, Corbin that. It is not fair.'],
@@ -542,7 +542,7 @@
       [null, ['The mask splits in two and drops into the snow. Underneath is... Pip, the village kid, red-faced and out of breath.']],
       ['Corbin', ['PIP?!']],
       ['Pip', ['It is not fair! Everyone in Pawnbrook talks about the great hero Corbin. I wanted to be a hero too!', 'I found this Pawn Mask in Elder Rowan\'s cellar. It makes you play like a champion... as long as you are trying to prove everyone wrong.']],
-      ['Corbin', ['Pip, I never wanted to leave you behind. Vorlund froze every clock in Rankfall, even the oven with your mom\'s bread in it. I cannot fix that alone.']],
+      ['Corbin', ['Pip, I never wanted to leave you behind. Vorlund froze every clock in Rankfall, even the oven with Bram\'s bread in it. I cannot fix that alone.']],
       ['Pip', ['...Okay. Okay! Heroes need a team, huh?', 'I will meet you at the castle gate. I will keep it open for you. And Corbin? Win.', 'Here. My lucky Undo Scroll. Do not lose it!']],
       [null, ['Pip tucks the broken mask under his arm and jogs off up the mountain.']]
     ],
